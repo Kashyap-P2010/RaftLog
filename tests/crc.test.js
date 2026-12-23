@@ -30,3 +30,10 @@ test('verifyCrc32 detects corrupted payload bytes cleanly', () => {
   raw[5] ^= 0x01;
   assert.equal(verifyCrc32(raw, sum), false);
 });
+
+
+test('verifyCrc32 accepts hex digests and rejects non-hex strings', () => {
+  assert.equal(verifyCrc32('123456789', 'cbf43926'), true);
+  assert.equal(verifyCrc32('123456789', 'not-hex'), false);
+  assert.equal(crc32('partB', crc32('partA')), crc32('partApartB'));
+});
