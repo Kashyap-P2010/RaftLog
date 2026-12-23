@@ -23,3 +23,8 @@ export function crc32(input) {
 export function crc32Hex(input) {
   return crc32(input).toString(16).padStart(8, '0');
 }
+
+
+export function verifyCrc32(payload, expected) {
+  return crc32(payload) === (expected >>> 0);
+}

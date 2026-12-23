@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { crc32, crc32Hex } from '../src/storage/crc.js';
+import { crc32, crc32Hex, verifyCrc32 } from '../src/storage/crc.js';
 
 
 test('crc32 matches standard IEEE 802.3 vector and pads 8 hex chars', () => {
@@ -20,4 +20,13 @@ test('crc32 matches standard IEEE 802.3 vector and pads 8 hex chars', () => {
   assert.equal(crc32Hex(emptyBuf), zeroDigest);
   assert.equal(headerHex.length, 8);
   assert.notEqual(leftHash, rightHash);
+});
+
+
+test('verifyCrc32 detects corrupted payload bytes cleanly', () => {
+  const raw = Buffer.from('raft-term-1-index-4');
+  const sum = crc32(raw);
+  assert.equal(verifyCrc32(raw, sum), true);
+  raw[5] ^= 0x01;
+  assert.equal(verifyCrc32(raw, sum), false);
 });
