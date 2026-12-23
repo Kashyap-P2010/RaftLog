@@ -73,6 +73,7 @@ export class LogStore {
   compactTo(upToIndex, stateBytes, extraMeta = {}) {
     if (upToIndex <= this.baseIndex || upToIndex > this.lastIndex()) return false;
     const snapTerm = this.termAt(upToIndex);
+    if (snapTerm === null) return false;
     const meta = { lastIncludedIndex: upToIndex, lastIncludedTerm: snapTerm, ...extraMeta };
     if (this.snapshotStore) this.snapshotStore.save(meta, stateBytes);
     this.snapshotMeta = meta;
