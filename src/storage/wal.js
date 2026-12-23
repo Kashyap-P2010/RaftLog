@@ -24,14 +24,14 @@ export class WriteAheadLog {
     this.syncOnWrite = opts.syncOnWrite ?? true;
     fs.mkdirSync(dirPath, { recursive: true });
     this._fd = fs.openSync(this.logPath, 'a+');
+    this._bytesWritten = fs.statSync(this.logPath).size;
   }
 
   readHardState() {
     if (!fs.existsSync(this.metaPath)) {
       return { currentTerm: 0, votedFor: null };
     }
-    const raw = fs.readFileSync(this.metaPath, 'utf8');
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(fs.readFileSync(this.metaPath, 'utf8'));
     return {
       currentTerm: parsed.currentTerm >>> 0,
       votedFor: parsed.votedFor ?? null
@@ -47,10 +47,10 @@ export class WriteAheadLog {
 
   appendEntries(entries) {
     if (!entries || entries.length === 0) return 0;
-    const chunks = entries.map((e) => encodeLogRecord(e));
-    const batch = Buffer.concat(chunks);
+    const batch = Buffer.concat(entries.map((e) => encodeLogRecord(e)));
     fs.writeSync(this._fd, batch, 0, batch.length);
     if (this.syncOnWrite) fs.fsyncSync(this._fd);
+    this._bytesWritten += batch.length;
     return entries.length;
   }
 
@@ -61,6 +61,7 @@ export class WriteAheadLog {
       this.close();
       fs.truncateSync(this.logPath, scanned.validBytes);
       this._fd = fs.openSync(this.logPath, 'a+');
+      this._bytesWritten = scanned.validBytes;
     }
     return scanned;
   }
