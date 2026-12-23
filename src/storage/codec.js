@@ -28,7 +28,10 @@ export function decodeLogRecord(buf, offset = 0) {
     return { status: 'truncated', bytesRead: 0 };
   }
   const totalLen = buf.readUInt32BE(offset);
-  if (totalLen < RECORD_HEADER_SIZE || offset + totalLen > buf.length) {
+  if (totalLen < RECORD_HEADER_SIZE || totalLen > MAX_RECORD_BYTES) {
+    return { status: 'corrupt', bytesRead: 0 };
+  }
+  if (offset + totalLen > buf.length) {
     return { status: 'truncated', bytesRead: 0 };
   }
   const expectedCrc = buf.readUInt32BE(offset + 4);

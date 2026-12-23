@@ -16,7 +16,9 @@ test('encodeLogRecord enforces MAX_RECORD_BYTES and detects bit flips', () => {
   const res = decodeLogRecord(frame, 0);
   assert.equal(res.status, 'ok');
   assert.deepEqual(res.entry, entry);
-  assert.ok(MAX_RECORD_BYTES >= 1024 * 1024);
+  const bogusLen = Buffer.alloc(24);
+  bogusLen.writeUInt32BE(MAX_RECORD_BYTES + 100, 0);
+  assert.equal(decodeLogRecord(bogusLen, 0).status, 'corrupt');
 });
 
 test('scanLogBuffer recovers valid prefix before trailing partial tail', () => {
