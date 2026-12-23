@@ -4,6 +4,7 @@ import { crc32, verifyCrc32 } from './crc.js';
 
 const SNAP_MAGIC = 0x5246534e; // 'RFSN'
 
+
 export class SnapshotStore {
   constructor(dirPath) {
     this.dirPath = dirPath;
@@ -11,10 +12,16 @@ export class SnapshotStore {
     fs.mkdirSync(dirPath, { recursive: true });
   }
 
+  hasSnapshot() {
+    return fs.existsSync(this.snapPath);
+  }
+
   save(meta, stateBytes) {
     const metaBuf = Buffer.from(JSON.stringify(meta), 'utf8');
     const dataBuf = Buffer.isBuffer(stateBytes) ? stateBytes : Buffer.from(stateBytes);
-    const bodyLen = 4 + 4 + metaBuf.length + dataBuf.length;
+    const bodyLen = 8 + metaBuf.length + dataBuf.length;
+    if (bodyLen > 64 * 1024 * 1024) throw new Error('Snapshot exceeds maximum size limit');
+
     const out = Buffer.allocUnsafe(bodyLen + 4);
     out.writeUInt32BE(SNAP_MAGIC, 0);
     out.writeUInt32BE(metaBuf.length, 4);
@@ -44,6 +51,7 @@ export class SnapshotStore {
       throw new Error('Snapshot CRC32 verification failed');
     }
     const metaLen = raw.readUInt32BE(4);
+    if (8 + metaLen > bodyLen) throw new Error('Corrupt snapshot metadata length');
     const meta = JSON.parse(raw.subarray(8, 8 + metaLen).toString('utf8'));
     const data = raw.subarray(8 + metaLen, bodyLen);
     return { meta, data };
@@ -52,14 +60,11 @@ export class SnapshotStore {
 
 
 export function sliceSnapshotChunks(dataBuf, chunkSize = 4096) {
+  const step = Math.max(64, chunkSize);
   const chunks = [];
-  for (let off = 0; off < dataBuf.length; off += chunkSize) {
-    const end = Math.min(dataBuf.length, off + chunkSize);
-    chunks.push({
-      offset: off,
-      data: dataBuf.subarray(off, end),
-      done: end >= dataBuf.length
-    });
+  for (let off = 0; off < dataBuf.length; off += step) {
+    const end = Math.min(dataBuf.length, off + step);
+    chunks.push({ offset: off, data: dataBuf.subarray(off, end), done: end >= dataBuf.length });
   }
   if (chunks.length === 0) {
     chunks.push({ offset: 0, data: Buffer.alloc(0), done: true });

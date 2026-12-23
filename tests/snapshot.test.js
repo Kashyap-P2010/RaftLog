@@ -10,8 +10,10 @@ test('SnapshotStore verifies CRC and slices large snapshots into bounded chunks'
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raftsnap2-'));
   try {
     const store = new SnapshotStore(dir);
+    assert.equal(store.hasSnapshot(), false);
     const data = Buffer.alloc(300, 0x61);
     store.save({ lastIncludedIndex: 50, lastIncludedTerm: 7 }, data);
+    assert.equal(store.hasSnapshot(), true);
 
     const loaded = store.load();
     assert.equal(loaded.meta.lastIncludedIndex, 50);
