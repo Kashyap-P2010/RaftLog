@@ -49,3 +49,20 @@ export class SnapshotStore {
     return { meta, data };
   }
 }
+
+
+export function sliceSnapshotChunks(dataBuf, chunkSize = 4096) {
+  const chunks = [];
+  for (let off = 0; off < dataBuf.length; off += chunkSize) {
+    const end = Math.min(dataBuf.length, off + chunkSize);
+    chunks.push({
+      offset: off,
+      data: dataBuf.subarray(off, end),
+      done: end >= dataBuf.length
+    });
+  }
+  if (chunks.length === 0) {
+    chunks.push({ offset: 0, data: Buffer.alloc(0), done: true });
+  }
+  return chunks;
+}

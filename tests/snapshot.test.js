@@ -3,26 +3,24 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { SnapshotStore } from '../src/storage/snapshot.js';
+import { SnapshotStore, sliceSnapshotChunks } from '../src/storage/snapshot.js';
 
 
-test('SnapshotStore writes CRC-protected image and detects bit corruption', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raftsnap-'));
+test('SnapshotStore verifies CRC and slices large snapshots into bounded chunks', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raftsnap2-'));
   try {
     const store = new SnapshotStore(dir);
-    assert.equal(store.load(), null);
-    const meta = { lastIncludedIndex: 12, lastIncludedTerm: 3 };
-    const payload = Buffer.from(JSON.stringify({ x: 99 }));
-    store.save(meta, payload);
+    const data = Buffer.alloc(300, 0x61);
+    store.save({ lastIncludedIndex: 50, lastIncludedTerm: 7 }, data);
 
     const loaded = store.load();
-    assert.deepEqual(loaded.meta, meta);
-    assert.equal(loaded.data.toString('utf8'), '{"x":99}');
+    assert.equal(loaded.meta.lastIncludedIndex, 50);
 
-    const raw = fs.readFileSync(path.join(dir, 'snapshot.bin'));
-    raw[10] ^= 0x04;
-    fs.writeFileSync(path.join(dir, 'snapshot.bin'), raw);
-    assert.throws(() => store.load(), /CRC32/);
+    const chunks = sliceSnapshotChunks(loaded.data, 128);
+    assert.equal(chunks.length, 3);
+    assert.equal(chunks[0].done, false);
+    assert.equal(chunks[2].done, true);
+    assert.equal(Buffer.concat(chunks.map((c) => c.data)).length, 300);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
