@@ -1,0 +1,25 @@
+{
+  "name": "raftlog",
+  "version": "0.1.0",
+  "description": "Embedded Raft consensus log, WAL, snapshot and cluster simulation engine",
+  "type": "module",
+  "main": "src/index.js",
+  "types": "src/index.d.ts",
+  "scripts": {
+    "test": "node --test"
+  },
+  "keywords": [
+    "raft",
+    "consensus",
+    "wal",
+    "distributed-systems"
+  ],
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Kashyap-P2010/RaftLog.git"
+  }
+}
