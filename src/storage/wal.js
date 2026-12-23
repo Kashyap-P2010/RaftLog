@@ -16,6 +16,7 @@ function atomicWriteJson(filePath, obj) {
   fs.renameSync(tmp, filePath);
 }
 
+
 export class WriteAheadLog {
   constructor(dirPath, opts = {}) {
     this.dirPath = dirPath;
@@ -64,6 +65,31 @@ export class WriteAheadLog {
       this._bytesWritten = scanned.validBytes;
     }
     return scanned;
+  }
+
+  rewriteSegment(entries) {
+    this.close();
+    const tmp = `${this.logPath}.rewrite.${process.pid}`;
+    const chunks = entries.map((e) => encodeLogRecord(e));
+    const data = chunks.length ? Buffer.concat(chunks) : Buffer.alloc(0);
+    const fd = fs.openSync(tmp, 'w');
+    try {
+      if (data.length > 0) fs.writeSync(fd, data, 0, data.length);
+      if (this.syncOnWrite) fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(tmp, this.logPath);
+    this._fd = fs.openSync(this.logPath, 'a+');
+    this._bytesWritten = data.length;
+  }
+
+  stats() {
+    return {
+      logPath: this.logPath,
+      bytesWritten: this._bytesWritten,
+      hardStateExists: fs.existsSync(this.metaPath)
+    };
   }
 
   close() {

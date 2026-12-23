@@ -38,3 +38,27 @@ test('WriteAheadLog persists hardstate and recovers appended records after tail 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+
+test('WriteAheadLog rewriteSegment atomically replaces compacted entries', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raftwal-rw-'));
+  try {
+    const wal = new WriteAheadLog(dir);
+    try {
+      wal.appendEntries([
+        { index: 1, term: 1, kind: KIND_COMMAND, command: { op: 'set', key: 'k1', value: 1 } },
+        { index: 2, term: 1, kind: KIND_COMMAND, command: { op: 'set', key: 'k2', value: 2 } },
+        { index: 3, term: 2, kind: KIND_COMMAND, command: { op: 'set', key: 'k3', value: 3 } }
+      ]);
+      wal.rewriteSegment([{ index: 3, term: 2, kind: KIND_COMMAND, command: { op: 'set', key: 'k3', value: 3 } }]);
+      const after = wal.recoverAll();
+      assert.equal(after.entries.length, 1);
+      assert.equal(after.entries[0].index, 3);
+      assert.ok(wal.stats().bytesWritten > 0);
+    } finally {
+      wal.close();
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
