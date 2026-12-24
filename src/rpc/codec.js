@@ -1,9 +1,13 @@
-// RPC envelope constructors and TCP length-prefixed framing
+// RPC envelope constructors and TCP length-prefixed framing with Snapshot/PreVote support
 export const RPC_TYPES = {
   REQUEST_VOTE: 'RequestVote',
   REQUEST_VOTE_REPLY: 'RequestVoteReply',
+  PRE_VOTE: 'PreVote',
+  PRE_VOTE_REPLY: 'PreVoteReply',
   APPEND_ENTRIES: 'AppendEntries',
-  APPEND_ENTRIES_REPLY: 'AppendEntriesReply'
+  APPEND_ENTRIES_REPLY: 'AppendEntriesReply',
+  INSTALL_SNAPSHOT: 'InstallSnapshot',
+  INSTALL_SNAPSHOT_REPLY: 'InstallSnapshotReply'
 };
 
 export const MAX_RPC_FRAME_BYTES = 16 * 1024 * 1024;
@@ -26,21 +30,34 @@ export function encodeRpcFrame(msg) {
 export class FrameDecoder {
   constructor(maxBytes = MAX_RPC_FRAME_BYTES) {
     this.maxBytes = maxBytes;
-    this.buf = Buffer.alloc(0);
+    this.chunks = [];
+    this.totalLen = 0;
   }
 
   push(chunk) {
-    this.buf = this.buf.length === 0 ? chunk : Buffer.concat([this.buf, chunk]);
+    if (!chunk || chunk.length === 0) return [];
+    this.chunks.push(chunk);
+    this.totalLen += chunk.length;
+    if (this.chunks.length > 1) {
+      this.chunks = [Buffer.concat(this.chunks, this.totalLen)];
+    }
     const frames = [];
-    while (this.buf.length >= 4) {
-      const len = this.buf.readUInt32BE(0);
-      if (len > this.maxBytes) {
-        throw new Error(`Incoming RPC frame ${len} exceeds maxBytes ${this.maxBytes}`);
+    let active = this.chunks[0];
+    let pos = 0;
+    while (active.length - pos >= 4) {
+      const len = active.readUInt32BE(pos);
+      if (len === 0 || len > this.maxBytes) {
+        throw new Error(`Invalid RPC frame length ${len}`);
       }
-      if (this.buf.length < 4 + len) break;
-      const body = this.buf.subarray(4, 4 + len).toString('utf8');
-      this.buf = this.buf.subarray(4 + len);
-      frames.push(JSON.parse(body));
+      if (active.length - pos < 4 + len) break;
+      const slice = active.subarray(pos + 4, pos + 4 + len).toString('utf8');
+      pos += 4 + len;
+      frames.push(JSON.parse(slice));
+    }
+    if (pos > 0) {
+      const rem = active.subarray(pos);
+      this.chunks = rem.length > 0 ? [Buffer.from(rem)] : [];
+      this.totalLen = rem.length;
     }
     return frames;
   }
