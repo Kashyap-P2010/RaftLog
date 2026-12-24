@@ -28,3 +28,15 @@ test('evaluateVoteRequest enforces single vote per term and steps down on newer 
   assert.equal(newer.voteGranted, true);
   assert.equal(newer.newVotedFor, 'n3');
 });
+
+import { evaluatePreVoteRequest, buildPreVoteRequest, quorumSize } from '../src/raft/election.js';
+
+test('evaluatePreVoteRequest shields cluster when leader lease is active', () => {
+  const log = new LogStore();
+  const state = { currentTerm: 3, votedFor: 'n1' };
+  const pvReq = buildPreVoteRequest('n2', 4, log);
+  assert.equal(evaluatePreVoteRequest(state, log, pvReq, true).voteGranted, false);
+  assert.equal(evaluatePreVoteRequest(state, log, pvReq, false).voteGranted, true);
+  assert.equal(quorumSize(5), 3);
+  assert.equal(quorumSize(3), 2);
+});

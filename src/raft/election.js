@@ -72,3 +72,8 @@ export function buildPreVoteRequest(nodeId, nextTerm, logStore) {
     lastLogTerm: logStore.lastTerm()
   });
 }
+
+
+export function quorumSize(memberCount) {
+  return Math.floor(memberCount / 2) + 1;
+}
