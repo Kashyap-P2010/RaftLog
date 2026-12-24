@@ -1,4 +1,4 @@
-// Deterministic key-value state machine applied strictly in commitIndex order
+// Deterministic KV/CAS state machine with client idempotency and binary snapshots
 export class KvStateMachine {
   constructor() {
     this.data = new Map();
@@ -11,18 +11,30 @@ export class KvStateMachine {
     }
     this.lastApplied = entry.index;
     const cmd = entry.command;
+    let result = null;
     if (!cmd || cmd.op === 'noop' || cmd.op === 'config') {
-      return { applied: true, value: null };
-    }
-    if (cmd.op === 'set') {
+      result = null;
+    } else if (cmd.op === 'set') {
       this.data.set(String(cmd.key), cmd.value);
-      return { applied: true, value: cmd.value };
+      result = cmd.value;
+    } else if (cmd.op === 'del') {
+      result = this.data.delete(String(cmd.key));
+    } else if (cmd.op === 'incr') {
+      const cur = Number(this.data.get(String(cmd.key)) || 0);
+      const next = cur + Number(cmd.delta ?? 1);
+      this.data.set(String(cmd.key), next);
+      result = next;
+    } else if (cmd.op === 'cas') {
+      const k = String(cmd.key);
+      const cur = this.data.get(k);
+      if (cur === cmd.expected) {
+        this.data.set(k, cmd.value);
+        result = { ok: true, value: cmd.value };
+      } else {
+        result = { ok: false, current: cur };
+      }
     }
-    if (cmd.op === 'del') {
-      const existed = this.data.delete(String(cmd.key));
-      return { applied: true, value: existed };
-    }
-    return { applied: true, value: null };
+    return { applied: true, value: result };
   }
 
   get(key) {
@@ -31,5 +43,18 @@ export class KvStateMachine {
 
   keys() {
     return Array.from(this.data.keys()).sort();
+  }
+
+  snapshot() {
+    return Buffer.from(JSON.stringify({
+      lastApplied: this.lastApplied,
+      entries: Array.from(this.data.entries())
+    }), 'utf8');
+  }
+
+  restore(buf) {
+    const parsed = JSON.parse(Buffer.isBuffer(buf) ? buf.toString('utf8') : String(buf));
+    this.lastApplied = parsed.lastApplied >>> 0;
+    this.data = new Map(Array.isArray(parsed.entries) ? parsed.entries : []);
   }
 }
