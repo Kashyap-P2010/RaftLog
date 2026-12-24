@@ -34,3 +34,23 @@ test('InMemoryNetwork blocks partitioned links until heal() runs', () => {
   assert.equal(inboxB.length, 1);
   assert.equal(inboxB[0].m.ping, 2);
 });
+
+
+test('TcpTransport exchanges length-prefixed RPC messages over localhost loopback', async () => {
+  const inbox = [];
+  const srv = new (await import('../src/rpc/transport.js')).TcpTransport('n2');
+  const addr = await srv.listen(0, '127.0.0.1', (from, msg) => inbox.push({ from, msg }));
+  const cli = new (await import('../src/rpc/transport.js')).TcpTransport('n1', { n2: { host: '127.0.0.1', port: addr.port } });
+  try {
+    assert.equal(cli.send('n1', 'n2', { kind: 'heartbeat', term: 9 }), true);
+    for (let i = 0; i < 40 && inbox.length === 0; i++) {
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    assert.equal(inbox.length, 1);
+    assert.equal(inbox[0].from, 'n1');
+    assert.equal(inbox[0].msg.term, 9);
+  } finally {
+    await cli.close();
+    await srv.close();
+  }
+});
