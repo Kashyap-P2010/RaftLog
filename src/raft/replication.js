@@ -18,8 +18,8 @@ export function advanceCommitIndex(matchIndexMap, leaderId, allMembers, currentT
     else indices.push(matchIndexMap.get(id) || 0);
   }
   indices.sort((a, b) => a - b);
-  const quorumPos = Math.floor((allMembers.length - 1) / 2);
-  const candCommit = indices[quorumPos] || 0;
+  const majorityIdx = allMembers.length - Math.floor(allMembers.length / 2) - 1;
+  const candCommit = indices[majorityIdx] || 0;
   if (candCommit > prevCommit && logStore.termAt(candCommit) === currentTerm) {
     return candCommit;
   }
@@ -72,7 +72,7 @@ export function handleAppendEntries(nodeState, logStore, req) {
   const lastMatched = req.prevLogIndex + (req.entries ? req.entries.length : 0);
   let newCommit = nodeState.commitIndex;
   if (req.leaderCommit > nodeState.commitIndex) {
-    newCommit = Math.min(req.leaderCommit, Math.max(lastMatched, logStore.lastIndex()));
+    newCommit = Math.min(req.leaderCommit, logStore.lastIndex());
   }
 
   return {
