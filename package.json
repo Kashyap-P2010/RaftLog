@@ -1,6 +1,6 @@
 {
   "name": "raftlog",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Embedded Raft consensus log, WAL, snapshot and cluster simulation engine",
   "type": "module",
   "main": "src/index.js",

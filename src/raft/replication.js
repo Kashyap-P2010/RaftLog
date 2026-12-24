@@ -43,13 +43,23 @@ export function handleAppendEntries(nodeState, logStore, req) {
   const nextTerm = Math.max(nodeState.currentTerm, req.term);
   const prevTerm = logStore.termAt(req.prevLogIndex);
   if (prevTerm === null || prevTerm !== req.prevLogTerm) {
+  let conflictTerm = null;
+  let conflictIndex = logStore.lastIndex() + 1;
+  if (prevTerm !== null && prevTerm !== req.prevLogTerm) {
+    conflictTerm = prevTerm;
+    let cursor = req.prevLogIndex;
+    while (cursor > logStore.baseIndex && logStore.termAt(cursor - 1) === conflictTerm) {
+      cursor -= 1;
+    }
+    conflictIndex = cursor;
+  }
     return {
       stepDown: true,
       newTerm: nextTerm,
       reply: createRpc(RPC_TYPES.APPEND_ENTRIES_REPLY, {
         term: nextTerm,
         success: false,
-        matchIndex: 0
+        matchIndex: 0, conflictTerm, conflictIndex
       }),
       newCommitIndex: nodeState.commitIndex
     };
@@ -72,7 +82,7 @@ export function handleAppendEntries(nodeState, logStore, req) {
   const lastMatched = req.prevLogIndex + (req.entries ? req.entries.length : 0);
   let newCommit = nodeState.commitIndex;
   if (req.leaderCommit > nodeState.commitIndex) {
-    newCommit = Math.min(req.leaderCommit, logStore.lastIndex());
+    newCommit = Math.min(req.leaderCommit, lastMatched);
   }
 
   return {
@@ -85,4 +95,22 @@ export function handleAppendEntries(nodeState, logStore, req) {
     }),
     newCommitIndex: newCommit
   };
+}
+
+
+export function resolveConflictNextIndex(logStore, prevNext, reply) {
+  if (reply.conflictTerm !== null && reply.conflictTerm !== undefined) {
+    let lastInTerm = -1;
+    for (let idx = logStore.lastIndex(); idx > logStore.baseIndex; idx--) {
+      if (logStore.termAt(idx) === reply.conflictTerm) {
+        lastInTerm = idx;
+        break;
+      }
+    }
+    if (lastInTerm >= 0) return Math.max(1, lastInTerm + 1);
+  }
+  if (typeof reply.conflictIndex === 'number' && reply.conflictIndex >= 1) {
+    return reply.conflictIndex;
+  }
+  return Math.max(1, prevNext - 1);
 }
