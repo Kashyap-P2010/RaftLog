@@ -3,6 +3,7 @@ export class KvStateMachine {
   constructor() {
     this.data = new Map();
     this.lastApplied = 0;
+    this.clientSessions = new Map();
   }
 
   apply(entry) {
@@ -11,6 +12,13 @@ export class KvStateMachine {
     }
     this.lastApplied = entry.index;
     const cmd = entry.command;
+    if (cmd && cmd.clientId && typeof cmd.seq === 'number') {
+      const prev = this.clientSessions.get(cmd.clientId);
+      if (prev && cmd.seq <= prev.seq) {
+        return { applied: true, duplicate: true, value: prev.result };
+      }
+    }
+
     let result = null;
     if (!cmd || cmd.op === 'noop' || cmd.op === 'config') {
       result = null;
@@ -34,6 +42,10 @@ export class KvStateMachine {
         result = { ok: false, current: cur };
       }
     }
+    if (cmd && cmd.clientId && typeof cmd.seq === 'number') {
+      this.clientSessions.set(cmd.clientId, { seq: cmd.seq, result });
+    }
+
     return { applied: true, value: result };
   }
 
@@ -48,13 +60,16 @@ export class KvStateMachine {
   snapshot() {
     return Buffer.from(JSON.stringify({
       lastApplied: this.lastApplied,
-      entries: Array.from(this.data.entries())
+      entries: Array.from(this.data.entries()),
+      sessions: Array.from(this.clientSessions.entries())
     }), 'utf8');
   }
+
 
   restore(buf) {
     const parsed = JSON.parse(Buffer.isBuffer(buf) ? buf.toString('utf8') : String(buf));
     this.lastApplied = parsed.lastApplied >>> 0;
     this.data = new Map(Array.isArray(parsed.entries) ? parsed.entries : []);
+    this.clientSessions = new Map(Array.isArray(parsed.sessions) ? parsed.sessions : []);
   }
 }
