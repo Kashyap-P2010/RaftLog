@@ -50,3 +50,25 @@ export function buildVoteRequest(nodeId, term, logStore) {
     lastLogTerm: logStore.lastTerm()
   });
 }
+
+export function evaluatePreVoteRequest(nodeState, logStore, req, leaderLeaseActive = false) {
+  if (req.term < nodeState.currentTerm || leaderLeaseActive) {
+    return { term: nodeState.currentTerm, voteGranted: false };
+  }
+  const upToDate = isLogUpToDate(
+    req.lastLogTerm,
+    req.lastLogIndex,
+    logStore.lastTerm(),
+    logStore.lastIndex()
+  );
+  return { term: nodeState.currentTerm, voteGranted: upToDate };
+}
+
+export function buildPreVoteRequest(nodeId, nextTerm, logStore) {
+  return createRpc(RPC_TYPES.PRE_VOTE, {
+    term: nextTerm,
+    candidateId: nodeId,
+    lastLogIndex: logStore.lastIndex(),
+    lastLogTerm: logStore.lastTerm()
+  });
+}
