@@ -62,3 +62,8 @@ export class FrameDecoder {
     return frames;
   }
 }
+
+
+export function estimateRpcBytes(msg) {
+  return Buffer.byteLength(JSON.stringify(msg), 'utf8') + 4;
+}
