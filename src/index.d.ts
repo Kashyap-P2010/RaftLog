@@ -43,3 +43,35 @@ export class LogStore {
   compactTo(upToIndex: number, stateBytes: Buffer | string, extraMeta?: Record<string, unknown>): boolean;
   installSnapshot(meta: { lastIncludedIndex: number; lastIncludedTerm: number }, data: Buffer): boolean;
 }
+
+export const RPC_TYPES: Record<string, string>;
+export const MAX_RPC_FRAME_BYTES: number;
+export function createRpc(type: string, payload?: Record<string, unknown>): Record<string, unknown>;
+export function encodeRpcFrame(msg: Record<string, unknown>): Buffer;
+export class FrameDecoder {
+  constructor(maxBytes?: number);
+  push(chunk: Buffer): Array<Record<string, unknown>>;
+}
+export function estimateRpcBytes(msg: Record<string, unknown>): number;
+
+export class InMemoryNetwork {
+  constructor(opts?: { dropRate?: number; minDelayTicks?: number; maxDelayTicks?: number; seed?: number });
+  register(nodeId: string, onMessage: (from: string, msg: Record<string, unknown>) => void): void;
+  unregister(nodeId: string): void;
+  blockLink(fromId: string, toId: string, bidirectional?: boolean): void;
+  isolate(nodeId: string): void;
+  partition(groupA: string[], groupB: string[]): void;
+  heal(): void;
+  send(fromId: string, toId: string, msg: Record<string, unknown>): boolean;
+  step(): number;
+}
+export function createClusterNetwork(opts?: Record<string, unknown>): InMemoryNetwork;
+
+
+export class TcpTransport {
+  constructor(nodeId: string, peerMap?: Record<string, { host?: string; port: number }>, opts?: { maxFrameBytes?: number; timeoutMs?: number });
+  register(nodeId: string, onMessage: (from: string, msg: Record<string, unknown>) => void): void;
+  listen(port?: number, host?: string, onMessage?: (from: string, msg: Record<string, unknown>) => void): Promise<Record<string, unknown>>;
+  send(fromId: string, toId: string, msg: Record<string, unknown>): boolean;
+  close(): Promise<void>;
+}

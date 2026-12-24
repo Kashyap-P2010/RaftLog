@@ -12,3 +12,6 @@ export {
 export { WriteAheadLog } from './storage/wal.js';
 export { SnapshotStore, sliceSnapshotChunks } from './storage/snapshot.js';
 export { LogStore } from './storage/log_store.js';
+
+export { RPC_TYPES, MAX_RPC_FRAME_BYTES, createRpc, encodeRpcFrame, FrameDecoder, estimateRpcBytes } from './rpc/codec.js';
+export { InMemoryNetwork, TcpTransport, createClusterNetwork } from './rpc/transport.js';

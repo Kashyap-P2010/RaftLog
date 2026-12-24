@@ -104,7 +104,6 @@ export class InMemoryNetwork {
     this.handlers.delete(nodeId);
   }
 
-
   _linkKey(a, b) {
     return `${a}->${b}`;
   }
@@ -179,4 +178,9 @@ export class InMemoryNetwork {
     }
     return ready.length;
   }
+}
+
+
+export function createClusterNetwork(opts = {}) {
+  return new InMemoryNetwork(opts);
 }
