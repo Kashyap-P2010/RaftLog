@@ -1,8 +1,12 @@
-import { KIND_NOOP } from '../storage/codec.js';
+import { KIND_COMMAND, KIND_NOOP } from '../storage/codec.js';
 import { LogStore } from '../storage/log_store.js';
 import { RPC_TYPES, createRpc } from '../rpc/codec.js';
 import { buildVoteRequest, evaluateVoteRequest } from './election.js';
-import { initLeaderReplication, handleAppendEntries } from './replication.js';
+import {
+  initLeaderReplication,
+  advanceCommitIndex,
+  handleAppendEntries
+} from './replication.js';
 import { KvStateMachine } from './state_machine.js';
 
 export const ROLES = {
@@ -14,8 +18,8 @@ export const ROLES = {
 export class RaftNode {
   constructor(id, peers, transport, opts = {}) {
     this.id = id;
-    this.members = Array.from(new Set([id, ...peers])).sort();
-    this.peers = this.members.filter((p) => p !== id);
+    this.peers = peers.filter((p) => p !== id);
+    this.members = Array.from(new Set([id, ...this.peers])).sort();
     this.transport = transport;
     this.log = opts.logStore || new LogStore(opts.wal || null, opts.snapshotStore || null);
     this.wal = opts.wal || null;
@@ -37,19 +41,25 @@ export class RaftNode {
     this.matchIndex = new Map();
     this.pendingWaiters = new Map();
     this.crashed = false;
+
     if (this.wal) {
       const hs = this.wal.readHardState();
       this.currentTerm = hs.currentTerm;
       this.votedFor = hs.votedFor;
     }
     this.log.recover();
-
+    if (this.log.snapshotData) {
+      this.fsm.restore(this.log.snapshotData);
+      this.commitIndex = this.log.baseIndex;
+      this.lastApplied = this.log.baseIndex;
+    }
     this.transport.register(this.id, (fromId, msg) => this.handleMessage(fromId, msg));
   }
 
   _persistHardState() {
     if (this.wal) this.wal.saveHardState(this.currentTerm, this.votedFor);
   }
+
 
   _becomeFollower(term, leaderId = null) {
     this.role = ROLES.FOLLOWER;
@@ -63,7 +73,6 @@ export class RaftNode {
     this.votesReceived.clear();
   }
 
-
   _startElection() {
     this.role = ROLES.CANDIDATE;
     this.currentTerm += 1;
@@ -71,6 +80,7 @@ export class RaftNode {
     this.leaderId = null;
     this.ticksSinceHeard = 0;
     this.votesReceived = new Set([this.id]);
+    this._persistHardState();
 
     if (this.votesReceived.size > Math.floor(this.members.length / 2)) {
       this._becomeLeader();
@@ -94,14 +104,32 @@ export class RaftNode {
   _broadcastAppendEntries() {
     this.ticksSinceHeartbeat = 0;
     for (const p of this.peers) {
+      const nextIdx = this.nextIndex.get(p) || 1;
+      const prevIdx = nextIdx - 1;
+      const prevTerm = this.log.termAt(prevIdx) ?? 0;
+      const entries = this.log.sliceFrom(nextIdx, 32) || [];
       this.transport.send(this.id, p, createRpc(RPC_TYPES.APPEND_ENTRIES, {
         term: this.currentTerm,
         leaderId: this.id,
-        prevLogIndex: this.log.lastIndex(),
-        prevLogTerm: this.log.lastTerm(),
-        entries: [],
+        prevLogIndex: prevIdx,
+        prevLogTerm: prevTerm,
+        entries,
         leaderCommit: this.commitIndex
       }));
+    }
+  }
+
+  _applyCommitted() {
+    while (this.lastApplied < this.commitIndex) {
+      this.lastApplied += 1;
+      const entry = this.log.entryAt(this.lastApplied);
+      if (!entry) continue;
+      const res = this.fsm.apply(entry);
+      const waiter = this.pendingWaiters.get(this.lastApplied);
+      if (waiter) {
+        this.pendingWaiters.delete(this.lastApplied);
+        waiter.resolve({ ok: true, index: this.lastApplied, term: entry.term, result: res.value });
+      }
     }
   }
 
@@ -109,19 +137,40 @@ export class RaftNode {
     if (this.crashed) return;
     if (this.role === ROLES.LEADER) {
       this.ticksSinceHeartbeat += 1;
-      if (this.ticksSinceHeartbeat >= this.heartbeatIntervalTicks) this._broadcastAppendEntries();
+      if (this.ticksSinceHeartbeat >= this.heartbeatIntervalTicks) {
+        this._broadcastAppendEntries();
+      }
       return;
     }
     this.ticksSinceHeard += 1;
-    if (this.ticksSinceHeard >= this.electionTimeoutTicks) this._startElection();
+    if (this.ticksSinceHeard >= this.electionTimeoutTicks) {
+      this._startElection();
+    }
   }
+
+  propose(command) {
+    if (this.role !== ROLES.LEADER) {
+      return Promise.resolve({ ok: false, error: 'not-leader', leaderId: this.leaderId });
+    }
+    const index = this.log.lastIndex() + 1;
+    this.log.append([{ index, term: this.currentTerm, kind: KIND_COMMAND, command }]);
+    const p = new Promise((resolve) => {
+      this.pendingWaiters.set(index, { resolve });
+    });
+    this._broadcastAppendEntries();
+    return p;
+  }
+
 
   handleMessage(fromId, msg) {
     if (this.crashed) return;
     if (msg.type === RPC_TYPES.REQUEST_VOTE) {
       const ev = evaluateVoteRequest(this, this.log, msg);
       if (ev.stepDown) this._becomeFollower(ev.newTerm, null);
-      if (ev.newVotedFor !== this.votedFor) this.votedFor = ev.newVotedFor;
+      if (ev.newVotedFor !== this.votedFor) {
+        this.votedFor = ev.newVotedFor;
+        this._persistHardState();
+      }
       if (ev.voteGranted) this.ticksSinceHeard = 0;
       this.transport.send(this.id, fromId, createRpc(RPC_TYPES.REQUEST_VOTE_REPLY, {
         term: this.currentTerm,
@@ -130,18 +179,49 @@ export class RaftNode {
       return;
     }
     if (msg.type === RPC_TYPES.REQUEST_VOTE_REPLY) {
-      if (msg.term > this.currentTerm) { this._becomeFollower(msg.term, null); return; }
+      if (msg.term > this.currentTerm) {
+        this._becomeFollower(msg.term, null);
+        return;
+      }
       if (this.role === ROLES.CANDIDATE && msg.term === this.currentTerm && msg.voteGranted) {
         this.votesReceived.add(fromId);
-        if (this.votesReceived.size > Math.floor(this.members.length / 2)) this._becomeLeader();
+        if (this.votesReceived.size > Math.floor(this.members.length / 2)) {
+          this._becomeLeader();
+        }
       }
       return;
     }
     if (msg.type === RPC_TYPES.APPEND_ENTRIES) {
       const res = handleAppendEntries(this, this.log, msg);
       if (res.stepDown) this._becomeFollower(res.newTerm, msg.leaderId);
-      if (res.newCommitIndex > this.commitIndex) this.commitIndex = res.newCommitIndex;
+      if (res.newCommitIndex > this.commitIndex) {
+        this.commitIndex = res.newCommitIndex;
+        this._applyCommitted();
+      }
       this.transport.send(this.id, fromId, res.reply);
+      return;
+    }
+    if (msg.type === RPC_TYPES.APPEND_ENTRIES_REPLY) {
+      if (msg.term > this.currentTerm) {
+        this._becomeFollower(msg.term, null);
+        return;
+      }
+      if (this.role !== ROLES.LEADER || msg.term !== this.currentTerm) return;
+      if (msg.success) {
+        const prevM = this.matchIndex.get(fromId) || 0;
+        if (msg.matchIndex > prevM) {
+          this.matchIndex.set(fromId, msg.matchIndex);
+          this.nextIndex.set(fromId, msg.matchIndex + 1);
+          const nextCommit = advanceCommitIndex(this.matchIndex, this.id, this.members, this.currentTerm, this.log, this.commitIndex);
+          if (nextCommit > this.commitIndex) {
+            this.commitIndex = nextCommit;
+            this._applyCommitted();
+          }
+        }
+      } else {
+        const curNext = this.nextIndex.get(fromId) || 2;
+        this.nextIndex.set(fromId, Math.max(1, curNext - 1));
+      }
     }
   }
 }
