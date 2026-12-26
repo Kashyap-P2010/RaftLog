@@ -35,3 +35,66 @@ test('3-node RaftNode cluster elects a leader and commits proposed entries', asy
   assert.equal(n1.fsm.get('env'), 'prod');
   assert.equal(n2.fsm.get('env'), 'prod');
 });
+
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { WriteAheadLog } from '../src/storage/wal.js';
+import { SnapshotStore } from '../src/storage/snapshot.js';
+
+
+test('RaftNode replicates snapshot catch-up to lagged follower and supports membership changes', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raftnode-'));
+  const net = new InMemoryNetwork();
+  const ids = ['n1', 'n2', 'n3'];
+  const wals = [];
+  try {
+    const nodes = ids.map((id, idx) => {
+      const nd = path.join(dir, id);
+      const w = new WriteAheadLog(nd, { syncOnWrite: false });
+      wals.push(w);
+      return new RaftNode(id, ids, net, {
+        wal: w,
+        snapshotStore: new SnapshotStore(nd),
+        electionTimeoutTicks: 6 + idx * 4
+      });
+    });
+
+    const stepAll = (cnt = 1) => {
+      for (let t = 0; t < cnt; t++) {
+        for (const n of nodes) n.tick();
+        net.step();
+      }
+    };
+
+    let leader = null;
+    for (let i = 0; i < 80 && !leader; i++) {
+      stepAll(1);
+      leader = nodes.find((n) => n.role === ROLES.LEADER) || null;
+    }
+    assert.ok(leader);
+
+    const lagNode = nodes.find((n) => n.id !== leader.id);
+    net.isolate(lagNode.id);
+
+    for (let i = 0; i < 4; i++) {
+      let done = false;
+      leader.propose({ op: 'set', key: `k${i}`, value: i }).then(() => { done = true; });
+      for (let s = 0; s < 30 && !done; s++) { await Promise.resolve(); stepAll(1); }
+    }
+    assert.equal(leader.compactState(), true);
+    net.heal();
+    stepAll(25);
+    assert.equal(lagNode.fsm.get('k3'), 3);
+    assert.equal(lagNode.metrics.snapshotsInstalled >= 1, true);
+
+    let cfgDone = null;
+    leader.proposeMembershipChange('add', 'n4').then((r) => { cfgDone = r; });
+    for (let s = 0; s < 30 && !cfgDone; s++) { await Promise.resolve(); stepAll(1); }
+    assert.equal(cfgDone.ok, true);
+    assert.equal(leader.members.includes('n4'), true);
+  } finally {
+    for (const w of wals) w.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
