@@ -1,3 +1,4 @@
+import { KIND_NOOP } from '../storage/codec.js';
 import { LogStore } from '../storage/log_store.js';
 import { RPC_TYPES, createRpc } from '../rpc/codec.js';
 import { buildVoteRequest, evaluateVoteRequest } from './election.js';
@@ -47,7 +48,6 @@ export class RaftNode {
     this.votesReceived.clear();
   }
 
-
   _startElection() {
     this.role = ROLES.CANDIDATE;
     this.currentTerm += 1;
@@ -56,12 +56,43 @@ export class RaftNode {
     this.ticksSinceHeard = 0;
     this.votesReceived = new Set([this.id]);
 
+    if (this.votesReceived.size > Math.floor(this.members.length / 2)) {
+      this._becomeLeader();
+      return;
+    }
     const req = buildVoteRequest(this.id, this.currentTerm, this.log);
     for (const p of this.peers) this.transport.send(this.id, p, req);
   }
 
+
+  _becomeLeader() {
+    this.role = ROLES.LEADER;
+    this.leaderId = this.id;
+    this.log.append([{ index: this.log.lastIndex() + 1, term: this.currentTerm, kind: KIND_NOOP, command: { op: 'noop' } }]);
+    this._sendHeartbeats();
+  }
+
+  _sendHeartbeats() {
+    this.ticksSinceHeartbeat = 0;
+    for (const p of this.peers) {
+      this.transport.send(this.id, p, createRpc(RPC_TYPES.APPEND_ENTRIES, {
+        term: this.currentTerm,
+        leaderId: this.id,
+        prevLogIndex: this.log.lastIndex(),
+        prevLogTerm: this.log.lastTerm(),
+        entries: [],
+        leaderCommit: this.commitIndex
+      }));
+    }
+  }
+
   tick() {
-    if (this.crashed || this.role === ROLES.LEADER) return;
+    if (this.crashed) return;
+    if (this.role === ROLES.LEADER) {
+      this.ticksSinceHeartbeat += 1;
+      if (this.ticksSinceHeartbeat >= this.heartbeatIntervalTicks) this._sendHeartbeats();
+      return;
+    }
     this.ticksSinceHeard += 1;
     if (this.ticksSinceHeard >= this.electionTimeoutTicks) this._startElection();
   }
@@ -84,7 +115,12 @@ export class RaftNode {
       if (msg.term > this.currentTerm) { this._becomeFollower(msg.term, null); return; }
       if (this.role === ROLES.CANDIDATE && msg.term === this.currentTerm && msg.voteGranted) {
         this.votesReceived.add(fromId);
+        if (this.votesReceived.size > Math.floor(this.members.length / 2)) this._becomeLeader();
       }
+      return;
+    }
+    if (msg.type === RPC_TYPES.APPEND_ENTRIES && msg.term >= this.currentTerm) {
+      this._becomeFollower(msg.term, msg.leaderId);
     }
   }
 }
