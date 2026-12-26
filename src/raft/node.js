@@ -131,6 +131,20 @@ export class RaftNode {
     this.ticksSinceHeartbeat = 0;
     for (const p of this.peers) {
       const nextIdx = this.nextIndex.get(p) || 1;
+
+      // TODO: stream large snapshots incrementally via sliceSnapshotChunks instead of single base64 RPC
+      if (nextIdx <= this.log.baseIndex && this.log.snapshotMeta) {
+        const meta = this.log.snapshotMeta;
+        const dataB64 = this.log.snapshotData ? this.log.snapshotData.toString('base64') : '';
+        this.transport.send(this.id, p, createRpc(RPC_TYPES.INSTALL_SNAPSHOT, {
+          term: this.currentTerm,
+          leaderId: this.id,
+          lastIncludedIndex: meta.lastIncludedIndex,
+          lastIncludedTerm: meta.lastIncludedTerm,
+          dataB64
+        }));
+        continue;
+      }
       const prevIdx = nextIdx - 1;
       const prevTerm = this.log.termAt(prevIdx) ?? 0;
       const entries = this.log.sliceFrom(nextIdx, 32) || [];
