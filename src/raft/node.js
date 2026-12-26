@@ -15,7 +15,6 @@ import {
 } from './replication.js';
 import { KvStateMachine } from './state_machine.js';
 
-
 export const ROLES = {
   FOLLOWER: 'FOLLOWER',
   CANDIDATE: 'CANDIDATE',
@@ -205,6 +204,40 @@ export class RaftNode {
     this._broadcastAppendEntries();
     return p;
   }
+
+  _applyConfigCommand(cmd) {
+    if (!cmd || cmd.op !== 'config') return;
+    if (cmd.action === 'add' && !this.members.includes(cmd.nodeId)) {
+      this.members.push(cmd.nodeId);
+      this.members.sort();
+      this.peers = this.members.filter((m) => m !== this.id);
+      if (this.role === ROLES.LEADER) {
+        this.nextIndex.set(cmd.nodeId, this.log.lastIndex() + 1);
+        this.matchIndex.set(cmd.nodeId, 0);
+      }
+    } else if (cmd.action === 'remove' && this.members.includes(cmd.nodeId) && this.members.length > 1) {
+      this.members = this.members.filter((m) => m !== cmd.nodeId);
+      this.peers = this.members.filter((m) => m !== this.id);
+      this.nextIndex.delete(cmd.nodeId);
+      this.matchIndex.delete(cmd.nodeId);
+    }
+  }
+
+  proposeMembershipChange(action, nodeId) {
+    if (this.role !== ROLES.LEADER) {
+      return Promise.resolve({ ok: false, error: 'not-leader', leaderId: this.leaderId });
+    }
+    const index = this.log.lastIndex() + 1;
+    const cmd = { op: 'config', action, nodeId };
+    this.log.append([{ index, term: this.currentTerm, kind: KIND_CONFIG, command: cmd }]);
+    this._applyConfigCommand(cmd);
+    const p = new Promise((resolve) => {
+      this.pendingWaiters.set(index, { resolve });
+    });
+    this._broadcastAppendEntries();
+    return p;
+  }
+
 
   compactState(upToIndex = this.lastApplied) {
     const target = Math.min(upToIndex, this.lastApplied);
