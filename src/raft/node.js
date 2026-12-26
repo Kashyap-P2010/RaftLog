@@ -33,8 +33,18 @@ export class RaftNode {
     this.ticksSinceHeartbeat = 0;
     this.votesReceived = new Set();
     this.crashed = false;
+    if (this.wal) {
+      const hs = this.wal.readHardState();
+      this.currentTerm = hs.currentTerm;
+      this.votedFor = hs.votedFor;
+    }
+    this.log.recover();
 
     this.transport.register(this.id, (fromId, msg) => this.handleMessage(fromId, msg));
+  }
+
+  _persistHardState() {
+    if (this.wal) this.wal.saveHardState(this.currentTerm, this.votedFor);
   }
 
   _becomeFollower(term, leaderId = null) {
@@ -42,11 +52,13 @@ export class RaftNode {
     if (term > this.currentTerm) {
       this.currentTerm = term;
       this.votedFor = null;
+      this._persistHardState();
     }
     this.leaderId = leaderId;
     this.ticksSinceHeard = 0;
     this.votesReceived.clear();
   }
+
 
   _startElection() {
     this.role = ROLES.CANDIDATE;
@@ -64,13 +76,13 @@ export class RaftNode {
     for (const p of this.peers) this.transport.send(this.id, p, req);
   }
 
-
   _becomeLeader() {
     this.role = ROLES.LEADER;
     this.leaderId = this.id;
     this.log.append([{ index: this.log.lastIndex() + 1, term: this.currentTerm, kind: KIND_NOOP, command: { op: 'noop' } }]);
     this._sendHeartbeats();
   }
+
 
   _sendHeartbeats() {
     this.ticksSinceHeartbeat = 0;
@@ -96,7 +108,6 @@ export class RaftNode {
     this.ticksSinceHeard += 1;
     if (this.ticksSinceHeard >= this.electionTimeoutTicks) this._startElection();
   }
-
 
   handleMessage(fromId, msg) {
     if (this.crashed) return;
