@@ -2,6 +2,7 @@ import { KIND_NOOP } from '../storage/codec.js';
 import { LogStore } from '../storage/log_store.js';
 import { RPC_TYPES, createRpc } from '../rpc/codec.js';
 import { buildVoteRequest, evaluateVoteRequest } from './election.js';
+import { initLeaderReplication, handleAppendEntries } from './replication.js';
 import { KvStateMachine } from './state_machine.js';
 
 export const ROLES = {
@@ -32,6 +33,9 @@ export class RaftNode {
     this.ticksSinceHeard = 0;
     this.ticksSinceHeartbeat = 0;
     this.votesReceived = new Set();
+    this.nextIndex = new Map();
+    this.matchIndex = new Map();
+    this.pendingWaiters = new Map();
     this.crashed = false;
     if (this.wal) {
       const hs = this.wal.readHardState();
@@ -79,12 +83,15 @@ export class RaftNode {
   _becomeLeader() {
     this.role = ROLES.LEADER;
     this.leaderId = this.id;
+    const { nextIndex, matchIndex } = initLeaderReplication(this.peers, this.log.lastIndex());
+    this.nextIndex = nextIndex;
+    this.matchIndex = matchIndex;
     this.log.append([{ index: this.log.lastIndex() + 1, term: this.currentTerm, kind: KIND_NOOP, command: { op: 'noop' } }]);
-    this._sendHeartbeats();
+    this._broadcastAppendEntries();
   }
 
 
-  _sendHeartbeats() {
+  _broadcastAppendEntries() {
     this.ticksSinceHeartbeat = 0;
     for (const p of this.peers) {
       this.transport.send(this.id, p, createRpc(RPC_TYPES.APPEND_ENTRIES, {
@@ -102,7 +109,7 @@ export class RaftNode {
     if (this.crashed) return;
     if (this.role === ROLES.LEADER) {
       this.ticksSinceHeartbeat += 1;
-      if (this.ticksSinceHeartbeat >= this.heartbeatIntervalTicks) this._sendHeartbeats();
+      if (this.ticksSinceHeartbeat >= this.heartbeatIntervalTicks) this._broadcastAppendEntries();
       return;
     }
     this.ticksSinceHeard += 1;
@@ -130,8 +137,11 @@ export class RaftNode {
       }
       return;
     }
-    if (msg.type === RPC_TYPES.APPEND_ENTRIES && msg.term >= this.currentTerm) {
-      this._becomeFollower(msg.term, msg.leaderId);
+    if (msg.type === RPC_TYPES.APPEND_ENTRIES) {
+      const res = handleAppendEntries(this, this.log, msg);
+      if (res.stepDown) this._becomeFollower(res.newTerm, msg.leaderId);
+      if (res.newCommitIndex > this.commitIndex) this.commitIndex = res.newCommitIndex;
+      this.transport.send(this.id, fromId, res.reply);
     }
   }
 }
