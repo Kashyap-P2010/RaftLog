@@ -4,7 +4,7 @@ import { InMemoryNetwork } from '../src/rpc/transport.js';
 import { RaftNode, ROLES } from '../src/raft/node.js';
 
 
-test('3-node RaftNode cluster elects a leader cleanly', () => {
+test('3-node RaftNode cluster elects a leader and commits proposed entries', async () => {
   const net = new InMemoryNetwork();
   const peers = ['n1', 'n2', 'n3'];
   const n1 = new RaftNode('n1', peers, net, { electionTimeoutTicks: 6 });
@@ -19,5 +19,19 @@ test('3-node RaftNode cluster elects a leader cleanly', () => {
     leader = nodes.find((n) => n.role === ROLES.LEADER) || null;
   }
   assert.ok(leader);
-  assert.equal(leader.currentTerm >= 1, true);
+
+  let settled = null;
+  leader.propose({ op: 'set', key: 'env', value: 'prod' }).then((r) => { settled = r; });
+  for (let i = 0; i < 30 && !settled; i++) {
+    await Promise.resolve();
+    for (const n of nodes) n.tick();
+    net.step();
+  }
+  for (let i = 0; i < 6; i++) {
+    for (const n of nodes) n.tick();
+    net.step();
+  }
+  assert.equal(settled.ok, true);
+  assert.equal(n1.fsm.get('env'), 'prod');
+  assert.equal(n2.fsm.get('env'), 'prod');
 });
