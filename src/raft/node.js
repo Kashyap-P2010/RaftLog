@@ -1,7 +1,7 @@
 import { KIND_COMMAND, KIND_NOOP } from '../storage/codec.js';
 import { LogStore } from '../storage/log_store.js';
 import { RPC_TYPES, createRpc } from '../rpc/codec.js';
-import { buildVoteRequest, evaluateVoteRequest } from './election.js';
+import { buildVoteRequest, evaluateVoteRequest, buildPreVoteRequest, evaluatePreVoteRequest } from './election.js';
 import {
   initLeaderReplication,
   advanceCommitIndex,
@@ -36,7 +36,10 @@ export class RaftNode {
     this.heartbeatIntervalTicks = opts.heartbeatIntervalTicks || 2;
     this.ticksSinceHeard = 0;
     this.ticksSinceHeartbeat = 0;
+    this.enablePreVote = opts.preVote ?? true;
     this.votesReceived = new Set();
+    this.preVotesReceived = new Set();
+    this.metrics = { electionsStarted: 0, termsSeen: 0, snapshotsInstalled: 0 };
     this.nextIndex = new Map();
     this.matchIndex = new Map();
     this.pendingWaiters = new Map();
@@ -73,9 +76,23 @@ export class RaftNode {
     this.votesReceived.clear();
   }
 
+  _startPreVote() {
+    this.role = ROLES.FOLLOWER;
+    this.leaderId = null;
+    this.ticksSinceHeard = 0;
+    this.preVotesReceived = new Set([this.id]);
+    if (this.preVotesReceived.size > Math.floor(this.members.length / 2)) {
+      this._startElection();
+      return;
+    }
+    const req = buildPreVoteRequest(this.id, this.currentTerm + 1, this.log);
+    for (const p of this.peers) this.transport.send(this.id, p, req);
+  }
+
   _startElection() {
     this.role = ROLES.CANDIDATE;
     this.currentTerm += 1;
+    this.metrics.electionsStarted += 1;
     this.votedFor = this.id;
     this.leaderId = null;
     this.ticksSinceHeard = 0;
@@ -90,6 +107,7 @@ export class RaftNode {
     for (const p of this.peers) this.transport.send(this.id, p, req);
   }
 
+
   _becomeLeader() {
     this.role = ROLES.LEADER;
     this.leaderId = this.id;
@@ -99,7 +117,6 @@ export class RaftNode {
     this.log.append([{ index: this.log.lastIndex() + 1, term: this.currentTerm, kind: KIND_NOOP, command: { op: 'noop' } }]);
     this._broadcastAppendEntries();
   }
-
 
   _broadcastAppendEntries() {
     this.ticksSinceHeartbeat = 0;
@@ -144,9 +161,11 @@ export class RaftNode {
     }
     this.ticksSinceHeard += 1;
     if (this.ticksSinceHeard >= this.electionTimeoutTicks) {
-      this._startElection();
+      if (this.enablePreVote) this._startPreVote();
+      else this._startElection();
     }
   }
+
 
   propose(command) {
     if (this.role !== ROLES.LEADER) {
@@ -161,9 +180,22 @@ export class RaftNode {
     return p;
   }
 
-
   handleMessage(fromId, msg) {
     if (this.crashed) return;
+    if (msg.type === RPC_TYPES.PRE_VOTE) {
+      const lease = this.role === ROLES.LEADER || (this.leaderId !== null && this.ticksSinceHeard < this.electionTimeoutTicks);
+      const pv = evaluatePreVoteRequest(this, this.log, msg, lease);
+      this.transport.send(this.id, fromId, createRpc(RPC_TYPES.PRE_VOTE_REPLY, pv));
+      return;
+    }
+    if (msg.type === RPC_TYPES.PRE_VOTE_REPLY) {
+      if (msg.term > this.currentTerm) { this._becomeFollower(msg.term, null); return; }
+      if (this.role === ROLES.FOLLOWER && msg.voteGranted) {
+        this.preVotesReceived.add(fromId);
+        if (this.preVotesReceived.size > Math.floor(this.members.length / 2)) this._startElection();
+      }
+      return;
+    }
     if (msg.type === RPC_TYPES.REQUEST_VOTE) {
       const ev = evaluateVoteRequest(this, this.log, msg);
       if (ev.stepDown) this._becomeFollower(ev.newTerm, null);
