@@ -15,3 +15,8 @@ export { LogStore } from './storage/log_store.js';
 
 export { RPC_TYPES, MAX_RPC_FRAME_BYTES, createRpc, encodeRpcFrame, FrameDecoder, estimateRpcBytes } from './rpc/codec.js';
 export { InMemoryNetwork, TcpTransport, createClusterNetwork } from './rpc/transport.js';
+
+export { isLogUpToDate, evaluateVoteRequest, buildVoteRequest, evaluatePreVoteRequest, buildPreVoteRequest, quorumSize } from './raft/election.js';
+export { initLeaderReplication, advanceCommitIndex, handleAppendEntries, resolveConflictNextIndex } from './raft/replication.js';
+export { KvStateMachine } from './raft/state_machine.js';
+export { ROLES, RaftNode } from './raft/node.js';

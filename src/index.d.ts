@@ -75,3 +75,36 @@ export class TcpTransport {
   send(fromId: string, toId: string, msg: Record<string, unknown>): boolean;
   close(): Promise<void>;
 }
+
+export function isLogUpToDate(candLastTerm: number, candLastIndex: number, myLastTerm: number, myLastIndex: number): boolean;
+export function evaluateVoteRequest(nodeState: Record<string, unknown>, logStore: LogStore, req: Record<string, unknown>): Record<string, unknown>;
+export function buildVoteRequest(nodeId: string, term: number, logStore: LogStore): Record<string, unknown>;
+export function evaluatePreVoteRequest(nodeState: Record<string, unknown>, logStore: LogStore, req: Record<string, unknown>, leaderLeaseActive?: boolean): Record<string, unknown>;
+export function buildPreVoteRequest(nodeId: string, nextTerm: number, logStore: LogStore): Record<string, unknown>;
+export function quorumSize(memberCount: number): number;
+
+export function initLeaderReplication(peers: string[], lastLogIndex: number): { nextIndex: Map<string, number>; matchIndex: Map<string, number> };
+export function advanceCommitIndex(matchIndexMap: Map<string, number>, leaderId: string, allMembers: string[], currentTerm: number, logStore: LogStore, prevCommit: number): number;
+export function handleAppendEntries(nodeState: Record<string, unknown>, logStore: LogStore, req: Record<string, unknown>): Record<string, unknown>;
+export function resolveConflictNextIndex(logStore: LogStore, prevNext: number, reply: Record<string, unknown>): number;
+
+
+export class KvStateMachine {
+  apply(entry: Record<string, unknown>): { applied: boolean; duplicate?: boolean; value?: unknown };
+  get(key: string): unknown;
+  keys(): string[];
+  snapshot(): Buffer;
+  restore(buf: Buffer | string): void;
+}
+
+export const ROLES: Record<string, string>;
+export class RaftNode {
+  constructor(id: string, peers: string[], transport: InMemoryNetwork | TcpTransport, opts?: Record<string, unknown>);
+  tick(): void;
+  propose(command: Record<string, unknown>): Promise<Record<string, unknown>>;
+  proposeMembershipChange(action: 'add' | 'remove', nodeId: string): Promise<Record<string, unknown>>;
+  compactState(upToIndex?: number): boolean;
+  crash(): void;
+  restart(): void;
+  handleMessage(fromId: string, msg: Record<string, unknown>): void;
+}

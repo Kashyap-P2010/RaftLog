@@ -2,13 +2,10 @@
 
 Zero-dependency Raft consensus log and WAL storage engine for Node.js (>= 18).
 
-Started with the CRC-32 checksum helper (`src/storage/crc.js`) for WAL and snapshot frame checks.
+- `src/storage/` - binary WAL frames with CRC-32 checks, hardstate, snapshots, compaction
+- `src/rpc/` - TCP framing over `node:net` and simulated partition/drop network
+- `src/raft/` - election rules, Pre-Vote, backtracking, and KV state machine
 
 ```bash
 npm test
 ```
-
-Next up:
-- binary WAL append/recovery and snapshot files
-- TCP framing and an in-memory harness for partition testing
-- leader election, replication, compaction, and CLI demo
