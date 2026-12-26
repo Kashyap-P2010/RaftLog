@@ -9,6 +9,7 @@ import {
 } from './replication.js';
 import { KvStateMachine } from './state_machine.js';
 
+
 export const ROLES = {
   FOLLOWER: 'FOLLOWER',
   CANDIDATE: 'CANDIDATE',
@@ -63,7 +64,6 @@ export class RaftNode {
     if (this.wal) this.wal.saveHardState(this.currentTerm, this.votedFor);
   }
 
-
   _becomeFollower(term, leaderId = null) {
     this.role = ROLES.FOLLOWER;
     if (term > this.currentTerm) {
@@ -75,6 +75,7 @@ export class RaftNode {
     this.ticksSinceHeard = 0;
     this.votesReceived.clear();
   }
+
 
   _startPreVote() {
     this.role = ROLES.FOLLOWER;
@@ -107,7 +108,6 @@ export class RaftNode {
     for (const p of this.peers) this.transport.send(this.id, p, req);
   }
 
-
   _becomeLeader() {
     this.role = ROLES.LEADER;
     this.leaderId = this.id;
@@ -136,6 +136,7 @@ export class RaftNode {
     }
   }
 
+
   _applyCommitted() {
     while (this.lastApplied < this.commitIndex) {
       this.lastApplied += 1;
@@ -148,6 +149,12 @@ export class RaftNode {
         waiter.resolve({ ok: true, index: this.lastApplied, term: entry.term, result: res.value });
       }
     }
+  }
+
+  compactState(upToIndex = this.lastApplied) {
+    const target = Math.min(upToIndex, this.lastApplied);
+    if (target <= this.log.baseIndex) return false;
+    return this.log.compactTo(target, this.fsm.snapshot(), { nodeId: this.id });
   }
 
   tick() {
@@ -165,7 +172,6 @@ export class RaftNode {
       else this._startElection();
     }
   }
-
 
   propose(command) {
     if (this.role !== ROLES.LEADER) {
