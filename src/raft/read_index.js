@@ -1,18 +1,29 @@
-// Linearizable ReadIndex coordinator avoiding log writes for read-only queries
+// Linearizable ReadIndex coordinator with heartbeat quorum & lastApplied barrier
 export class ReadIndexTracker {
-  constructor() {
+  constructor(maxPending = 1024) {
+    this.maxPending = maxPending;
     this.pending = new Map();
     this.nextReqId = 1;
   }
 
+  size() {
+    return this.pending.size;
+  }
+
   enqueue(readIndex, voterIds, leaderId) {
+    if (this.pending.size >= this.maxPending) {
+      return {
+        reqId: null,
+        immediate: true,
+        promise: Promise.resolve({ ok: false, error: 'readindex-queue-full' })
+      };
+    }
     const id = this.nextReqId++;
     const acks = new Set([leaderId]);
     const needed = Math.floor(voterIds.length / 2) + 1;
-    const settledImmediate = acks.size >= needed;
     let resolveFn;
     const promise = new Promise((resolve) => { resolveFn = resolve; });
-    if (settledImmediate) {
+    if (acks.size >= needed) {
       resolveFn({ ok: true, readIndex, reqId: id });
       return { reqId: id, immediate: true, promise };
     }
