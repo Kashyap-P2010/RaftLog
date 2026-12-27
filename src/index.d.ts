@@ -2,7 +2,6 @@ export function crc32(input: string | Uint8Array, seed?: number): number;
 export function crc32Hex(input: string | Uint8Array): string;
 export function verifyCrc32(payload: string | Uint8Array, expected: number | string): boolean;
 
-
 export const RECORD_HEADER_SIZE: number;
 export const MAX_RECORD_BYTES: number;
 export const KIND_COMMAND: number;
@@ -156,3 +155,21 @@ export class ClusterMetrics {
   summary(sim: ClusterSimulator): Record<string, unknown>;
 }
 export function computeThroughput(count: number, elapsedMs: number): number;
+export class ChaosRunner {
+  constructor(simulator: ClusterSimulator, seed?: number);
+  verifyAllInvariants(): { ok: boolean; error?: string };
+  runRounds(rounds?: number): Promise<{ rounds: number; committed: number; events: number; safetyOk: boolean }>;
+}
+export function runChaosSmoke(ClusterSimClass: typeof ClusterSimulator, nodeCount?: number, rounds?: number, seed?: number): Promise<{ rounds: number; committed: number; events: number; safetyOk: boolean }>;
+
+
+export class LiveTcpCluster {
+  constructor(nodeCount?: number, opts?: Record<string, unknown>);
+  start(): Promise<Record<string, { host: string; port: number }>>;
+  findLeader(): RaftNode | null;
+  waitForLeader(maxTicks?: number, tickWaitMs?: number): Promise<RaftNode | null>;
+  submitAndWait(command: Record<string, unknown>, maxTicks?: number, tickWaitMs?: number): Promise<Record<string, unknown>>;
+  statusSummary(): Array<Record<string, unknown>>;
+  close(): Promise<void>;
+}
+export function verifyTcpClusterQuorum(nodeCount?: number): Promise<{ ok: boolean; leaderId?: string; term?: number; nodes?: Array<Record<string, unknown>>; error?: string }>;
