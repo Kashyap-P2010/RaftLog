@@ -50,6 +50,35 @@ export class LiveTcpCluster {
     return null;
   }
 
+  async submitAndWait(command, maxTicks = 50, tickWaitMs = 6) {
+    const ldr = this.findLeader() || await this.waitForLeader(maxTicks, tickWaitMs);
+    if (!ldr) throw new Error('No live TCP Raft leader available');
+    let settled = null;
+    const prom = ldr.propose(command).then((r) => { settled = r; });
+    for (let t = 0; t < maxTicks; t++) {
+      await Promise.resolve();
+      if (settled) return settled;
+      for (const n of this.nodes.values()) n.tick();
+      await new Promise((r) => setTimeout(r, tickWaitMs));
+    }
+    await prom;
+    return settled;
+  }
+
+  statusSummary() {
+    return this.nodeIds.map((id) => {
+      const n = this.nodes.get(id);
+      return {
+        id: n.id,
+        port: this.peerAddrs[id]?.port || 0,
+        role: n.role,
+        term: n.currentTerm,
+        commitIndex: n.commitIndex,
+        lastApplied: n.lastApplied
+      };
+    });
+  }
+
   async close() {
     for (const tp of this.transports.values()) {
       await tp.close();
