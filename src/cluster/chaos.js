@@ -11,6 +11,14 @@ export class ChaosRunner {
     return this._seed % bound;
   }
 
+  verifyAllInvariants() {
+    const lm = this.sim.checkLogMatching();
+    if (!lm.ok) return lm;
+    const sm = this.sim.checkStateMachineSafety();
+    if (!sm.ok) return sm;
+    return { ok: true };
+  }
+
   async runRounds(rounds = 8) {
     let committed = 0;
     for (let r = 0; r < rounds; r++) {
