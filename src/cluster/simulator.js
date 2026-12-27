@@ -87,6 +87,67 @@ export class ClusterSimulator {
     return settled;
   }
 
+  crashNode(nodeId) {
+    const node = this.nodes.get(nodeId);
+    if (!node) return false;
+    node.crash();
+    return true;
+  }
+
+  restartNode(nodeId) {
+    const node = this.nodes.get(nodeId);
+    if (!node) return false;
+    node.restart();
+    return true;
+  }
+
+  isolateNode(nodeId) {
+    this.net.isolate(nodeId);
+  }
+
+  healNetwork() {
+    this.net.heal();
+  }
+
+  checkStateMachineSafety() {
+    const active = Array.from(this.nodes.values()).filter((n) => !n.crashed);
+    if (active.length === 0) return { ok: true };
+    const minApplied = Math.min(...active.map((n) => n.lastApplied));
+    for (let idx = 1; idx <= minApplied; idx++) {
+      let seenCmd = null;
+      let seenNode = null;
+      for (const n of active) {
+        if (idx <= n.log.baseIndex) continue;
+        const ent = n.log.entryAt(idx);
+        if (!ent) continue;
+        const serialized = JSON.stringify(ent.command);
+        if (seenCmd === null) {
+          seenCmd = serialized;
+          seenNode = n.id;
+        } else if (seenCmd !== serialized) {
+          return { ok: false, error: `StateMachine divergence at index ${idx}: ${seenNode} vs ${n.id}` };
+        }
+      }
+    }
+    return { ok: true };
+  }
+
+  snapshotStatus() {
+    return this.nodeIds.map((id) => {
+      const n = this.nodes.get(id);
+      return {
+        id: n.id,
+        role: n.crashed ? 'CRASHED' : n.role,
+        term: n.currentTerm,
+        commitIndex: n.commitIndex,
+        lastApplied: n.lastApplied,
+        baseIndex: n.log.baseIndex,
+        lastIndex: n.log.lastIndex(),
+        keysCount: n.fsm.keys().length
+      };
+    });
+  }
+
   checkLogMatching() {
     const allNodes = Array.from(this.nodes.values());
     for (let i = 0; i < allNodes.length; i++) {
