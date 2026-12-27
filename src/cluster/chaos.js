@@ -55,3 +55,11 @@ export class ChaosRunner {
     return { rounds, committed, events: this.events.length, safetyOk: true };
   }
 }
+
+
+export async function runChaosSmoke(ClusterSimClass, nodeCount = 5, rounds = 6, seed = 77) {
+  const sim = new ClusterSimClass(nodeCount, { dropRate: 0.1, seed });
+  sim.waitForLeader(140);
+  const runner = new ChaosRunner(sim, seed);
+  return runner.runRounds(rounds);
+}
