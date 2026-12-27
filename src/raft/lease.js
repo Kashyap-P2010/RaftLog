@@ -34,3 +34,9 @@ export function remainingLeaseTicks(lease, currentTick, currentTerm) {
   const span = Math.max(0, lease.leaseDurationTicks - lease.clockSkewTolerance);
   return Math.max(0, span - (currentTick - lease.grantedTick));
 }
+
+
+export function createAdaptiveLease(electionTimeoutTicks) {
+  const halfTimeout = Math.max(2, Math.floor(electionTimeoutTicks / 2));
+  return new LeaderLease({ leaseDurationTicks: halfTimeout, clockSkewTolerance: 1 });
+}

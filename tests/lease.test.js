@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LeaderLease } from '../src/raft/lease.js';
+import { LeaderLease, remainingLeaseTicks, createAdaptiveLease } from '../src/raft/lease.js';
 
 
 test('LeaderLease renews on quorum acks and expires across clock skew bounds', () => {
@@ -12,4 +12,9 @@ test('LeaderLease renews on quorum acks and expires across clock skew bounds', (
   assert.equal(lease.isValid(11, 2), false);
   lease.invalidate();
   assert.equal(lease.isValid(11, 1), false);
+  const ad = createAdaptiveLease(10);
+  assert.equal(ad.leaseDurationTicks, 5);
+  assert.equal(ad.renew(1, 2, 3, 2), true);
+  assert.equal(remainingLeaseTicks(ad, 2, 2), 3);
+
 });
