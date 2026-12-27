@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LiveTcpCluster } from '../src/cluster/tcp_cluster.js';
+import { LiveTcpCluster, verifyTcpClusterQuorum } from '../src/cluster/tcp_cluster.js';
 
 
 test('LiveTcpCluster elects leader and replicates KV state over OS loopback sockets', async () => {
@@ -22,4 +22,11 @@ test('LiveTcpCluster elects leader and replicates KV state over OS loopback sock
   } finally {
     await cluster.close();
   }
+});
+
+test('verifyTcpClusterQuorum boots 3-port TCP cluster and commits entries cleanly', async () => {
+  const out = await verifyTcpClusterQuorum(3);
+  assert.equal(out.ok, true);
+  assert.equal(out.nodes.length, 3);
+  assert.ok(out.leaderId.startsWith('tcp-'));
 });

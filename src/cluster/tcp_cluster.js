@@ -86,3 +86,26 @@ export class LiveTcpCluster {
     this.transports.clear();
   }
 }
+
+
+export async function verifyTcpClusterQuorum(nodeCount = 3) {
+  const cluster = new LiveTcpCluster(nodeCount);
+  try {
+    await cluster.start();
+    const leader = await cluster.waitForLeader(80, 6);
+    if (!leader) return { ok: false, error: 'no-leader-elected' };
+    const res = await cluster.submitAndWait({ op: 'set', key: 'tcp_probe', value: 'ok' }, 60, 6);
+    for (let t = 0; t < 6; t++) {
+      for (const n of cluster.nodes.values()) n.tick();
+      await new Promise((r) => setTimeout(r, 5));
+    }
+    return {
+      ok: Boolean(res && res.ok),
+      leaderId: leader.id,
+      term: leader.currentTerm,
+      nodes: cluster.statusSummary()
+    };
+  } finally {
+    await cluster.close();
+  }
+}
