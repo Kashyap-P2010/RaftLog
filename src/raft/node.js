@@ -256,6 +256,23 @@ export class RaftNode {
     return p;
   }
 
+  getDiagnostics() {
+    return {
+      id: this.id,
+      role: this.crashed ? 'CRASHED' : this.role,
+      term: this.currentTerm,
+      votedFor: this.votedFor,
+      leaderId: this.leaderId,
+      commitIndex: this.commitIndex,
+      lastApplied: this.lastApplied,
+      baseIndex: this.log.baseIndex,
+      lastIndex: this.log.lastIndex(),
+      members: [...this.members],
+      pendingReads: this.readIndexTracker.size(),
+      metrics: { ...this.metrics }
+    };
+  }
+
 
   compactState(upToIndex = this.lastApplied) {
     const target = Math.min(upToIndex, this.lastApplied);
