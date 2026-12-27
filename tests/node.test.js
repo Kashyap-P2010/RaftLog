@@ -42,7 +42,6 @@ import path from 'node:path';
 import { WriteAheadLog } from '../src/storage/wal.js';
 import { SnapshotStore } from '../src/storage/snapshot.js';
 
-
 test('RaftNode replicates snapshot catch-up to lagged follower and supports membership changes', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raftnode-'));
   const net = new InMemoryNetwork();
@@ -97,4 +96,39 @@ test('RaftNode replicates snapshot catch-up to lagged follower and supports memb
     for (const w of wals) w.close();
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+
+test('RaftNode readLinearizable verifies quorum and getDiagnostics reports live state', async () => {
+  const net = new InMemoryNetwork();
+  const ids = ['r1', 'r2', 'r3'];
+  const nodes = ids.map((id, i) => new RaftNode(id, ids, net, { electionTimeoutTicks: 6 + i * 4 }));
+
+  let leader = null;
+  for (let t = 0; t < 80 && !leader; t++) {
+    for (const n of nodes) n.tick();
+    net.step();
+    leader = nodes.find((n) => n.role === ROLES.LEADER) || null;
+  }
+  assert.ok(leader);
+
+  let writeRes = null;
+  leader.propose({ op: 'set', key: 'cfg', value: 'v2' }).then((r) => { writeRes = r; });
+  for (let t = 0; t < 30 && !writeRes; t++) {
+    await Promise.resolve();
+    for (const n of nodes) n.tick();
+    net.step();
+  }
+  assert.equal(writeRes.ok, true);
+
+  let readRes = null;
+  leader.readLinearizable('cfg').then((r) => { readRes = r; });
+  for (let t = 0; t < 20 && !readRes; t++) {
+    await Promise.resolve();
+    for (const n of nodes) n.tick();
+    net.step();
+  }
+  assert.equal(readRes.ok, true);
+  assert.equal(readRes.value, 'v2');
+  assert.equal(leader.getDiagnostics().role, ROLES.LEADER);
 });

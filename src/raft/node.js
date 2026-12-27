@@ -14,6 +14,7 @@ import {
   resolveConflictNextIndex
 } from './replication.js';
 import { KvStateMachine } from './state_machine.js';
+import { ReadIndexTracker } from './read_index.js';
 
 export const ROLES = {
   FOLLOWER: 'FOLLOWER',
@@ -48,6 +49,7 @@ export class RaftNode {
     this.nextIndex = new Map();
     this.matchIndex = new Map();
     this.pendingWaiters = new Map();
+    this.readIndexTracker = new ReadIndexTracker();
     this.crashed = false;
     this.metrics = { electionsStarted: 0, termsSeen: 0, snapshotsInstalled: 0 };
 
@@ -70,6 +72,7 @@ export class RaftNode {
   }
 
   _becomeFollower(term, leaderId = null) {
+    if (this.readIndexTracker) this.readIndexTracker.abortAll('leadership-lost');
     this.role = ROLES.FOLLOWER;
     if (term > this.currentTerm) {
       this.currentTerm = term;
@@ -158,6 +161,20 @@ export class RaftNode {
     }
   }
 
+  readLinearizable(key) {
+    if (this.role !== ROLES.LEADER) {
+      return Promise.resolve({ ok: false, error: 'not-leader', leaderId: this.leaderId });
+    }
+    const ticket = this.readIndexTracker.enqueue(this.commitIndex, this.members, this.id);
+    if (!ticket.immediate) {
+      this._broadcastAppendEntries();
+    }
+    return ticket.promise.then((res) => {
+      if (!res.ok) return res;
+      return { ok: true, key, value: this.fsm.get(key), readIndex: res.readIndex };
+    });
+  }
+
 
   _applyCommitted() {
     while (this.lastApplied < this.commitIndex) {
@@ -168,6 +185,7 @@ export class RaftNode {
         this._applyConfigCommand(entry.command);
       }
       const res = this.fsm.apply(entry);
+      if (this.role === ROLES.LEADER) this.readIndexTracker.advanceApplied(this.lastApplied);
       const waiter = this.pendingWaiters.get(this.lastApplied);
       if (waiter) {
         this.pendingWaiters.delete(this.lastApplied);
@@ -238,6 +256,23 @@ export class RaftNode {
     return p;
   }
 
+  getDiagnostics() {
+    return {
+      id: this.id,
+      role: this.crashed ? 'CRASHED' : this.role,
+      term: this.currentTerm,
+      votedFor: this.votedFor,
+      leaderId: this.leaderId,
+      commitIndex: this.commitIndex,
+      lastApplied: this.lastApplied,
+      baseIndex: this.log.baseIndex,
+      lastIndex: this.log.lastIndex(),
+      members: [...this.members],
+      pendingReads: this.readIndexTracker.size(),
+      metrics: { ...this.metrics }
+    };
+  }
+
 
   compactState(upToIndex = this.lastApplied) {
     const target = Math.min(upToIndex, this.lastApplied);
@@ -251,6 +286,7 @@ export class RaftNode {
       w.resolve({ ok: false, error: 'node-crashed', index: idx });
     }
     this.pendingWaiters.clear();
+    this.readIndexTracker.abortAll('node-crashed');
   }
 
   restart() {
@@ -342,6 +378,7 @@ export class RaftNode {
       }
       if (this.role !== ROLES.LEADER || msg.term !== this.currentTerm) return;
       if (msg.success) {
+        this.readIndexTracker.recordHeartbeatAck(fromId, Infinity, this.currentTerm, msg.term, this.lastApplied);
         const prevM = this.matchIndex.get(fromId) || 0;
         if (msg.matchIndex > prevM) {
           this.matchIndex.set(fromId, msg.matchIndex);
