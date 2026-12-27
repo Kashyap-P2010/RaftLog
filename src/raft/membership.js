@@ -47,3 +47,8 @@ export class ClusterMembership {
     return newCount >= newNeeded;
   }
 }
+
+
+export function isLearnerCaughtUp(learnerMatchIdx, leaderLastIdx, maxLagEntries = 10) {
+  return (leaderLastIdx - learnerMatchIdx) <= maxLagEntries;
+}
