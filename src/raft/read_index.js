@@ -31,17 +31,29 @@ export class ReadIndexTracker {
     return { reqId: id, immediate: false, promise };
   }
 
-  recordHeartbeatAck(fromId, maxReqId, currentTerm, requestTerm) {
+  recordHeartbeatAck(fromId, maxReqId, currentTerm, requestTerm, lastApplied = Infinity) {
     if (currentTerm !== requestTerm) return 0;
     let resolvedCount = 0;
     for (const [id, item] of this.pending.entries()) {
       if (id <= maxReqId) {
         item.acks.add(fromId);
-        if (item.acks.size >= item.needed) {
+        if (item.acks.size >= item.needed && lastApplied >= item.readIndex) {
           this.pending.delete(id);
           item.resolve({ ok: true, readIndex: item.readIndex, reqId: id });
           resolvedCount += 1;
         }
+      }
+    }
+    return resolvedCount;
+  }
+
+  advanceApplied(lastApplied) {
+    let resolvedCount = 0;
+    for (const [id, item] of this.pending.entries()) {
+      if (item.acks.size >= item.needed && lastApplied >= item.readIndex) {
+        this.pending.delete(id);
+        item.resolve({ ok: true, readIndex: item.readIndex, reqId: id });
+        resolvedCount += 1;
       }
     }
     return resolvedCount;
