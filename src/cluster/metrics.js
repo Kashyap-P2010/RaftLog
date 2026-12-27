@@ -19,6 +19,15 @@ export class ClusterMetrics {
     return sorted[pos];
   }
 
+  totalElections(sim) {
+    if (!sim) return 0;
+    let total = 0;
+    for (const node of sim.nodes.values()) {
+      total += (node.metrics?.electionsStarted || 0);
+    }
+    return total;
+  }
+
   summary(sim) {
     const netStats = sim ? sim.net.stats : { sent: 0, delivered: 0, dropped: 0, partitioned: 0 };
     return {
@@ -29,7 +38,8 @@ export class ClusterMetrics {
       rpcSent: netStats.sent,
       rpcDelivered: netStats.delivered,
       rpcDropped: netStats.dropped,
-      rpcPartitioned: netStats.partitioned
+      rpcPartitioned: netStats.partitioned,
+      elections: this.totalElections(sim)
     };
   }
 }
