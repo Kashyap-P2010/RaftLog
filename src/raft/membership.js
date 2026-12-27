@@ -25,6 +25,16 @@ export class ClusterMembership {
     return true;
   }
 
+  allReplicationTargets(selfId) {
+    const out = new Set(this.voters);
+    if (this.nextVoters) {
+      for (const v of this.nextVoters) out.add(v);
+    }
+    for (const l of this.learners) out.add(l);
+    out.delete(selfId);
+    return Array.from(out).sort();
+  }
+
   addLearner(nodeId) {
     if (this.voters.includes(nodeId)) return false;
     this.learners.add(nodeId);
@@ -51,4 +61,15 @@ export class ClusterMembership {
 
 export function isLearnerCaughtUp(learnerMatchIdx, leaderLastIdx, maxLagEntries = 10) {
   return (leaderLastIdx - learnerMatchIdx) <= maxLagEntries;
+}
+
+
+export function promoteReadyLearner(membership, nodeId, learnerMatchIdx, leaderLastIdx, maxLag = 5) {
+  if (!membership.learners.has(nodeId)) return false;
+  if (!isLearnerCaughtUp(learnerMatchIdx, leaderLastIdx, maxLag)) return false;
+  membership.learners.delete(nodeId);
+  if (!membership.voters.includes(nodeId)) {
+    membership.voters = [...membership.voters, nodeId].sort();
+  }
+  return true;
 }
