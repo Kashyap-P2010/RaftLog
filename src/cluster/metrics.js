@@ -43,3 +43,9 @@ export class ClusterMetrics {
     };
   }
 }
+
+
+export function computeThroughput(count, elapsedMs) {
+  const sec = Math.max(0.0001, elapsedMs / 1000);
+  return Number((count / sec).toFixed(1));
+}
