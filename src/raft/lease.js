@@ -27,3 +27,10 @@ export class LeaderLease {
     this.leaseTerm = 0;
   }
 }
+
+
+export function remainingLeaseTicks(lease, currentTick, currentTerm) {
+  if (!lease.isValid(currentTick, currentTerm)) return 0;
+  const span = Math.max(0, lease.leaseDurationTicks - lease.clockSkewTolerance);
+  return Math.max(0, span - (currentTick - lease.grantedTick));
+}
