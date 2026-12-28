@@ -22,3 +22,12 @@ export class CompactionPolicy {
     return Math.max(0, node.lastApplied - this.minRetainEntries);
   }
 }
+
+
+export function runCompactionPass(node, policy) {
+  if (!policy.shouldCompact(node)) return { compacted: false, targetIndex: 0 };
+  const target = policy.targetCompactIndex(node);
+  if (target <= node.log.baseIndex) return { compacted: false, targetIndex: 0 };
+  const ok = node.compactState(target);
+  return { compacted: ok, targetIndex: ok ? target : 0 };
+}
