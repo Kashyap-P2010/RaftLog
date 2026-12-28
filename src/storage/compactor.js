@@ -1,0 +1,24 @@
+// Snapshot compaction policy deciding when RaftNode should prune applied WAL prefix
+export class CompactionPolicy {
+  constructor(opts = {}) {
+    this.maxPendingEntries = opts.maxPendingEntries ?? 128;
+    this.maxWalBytes = opts.maxWalBytes ?? (512 * 1024);
+    this.minRetainEntries = opts.minRetainEntries ?? 8;
+  }
+
+  shouldCompact(node) {
+    if (!node || !node.log) return false;
+    const appliedAhead = node.lastApplied - node.log.baseIndex;
+    if (appliedAhead < this.maxPendingEntries) return false;
+    if (this.maxWalBytes > 0 && node.wal) {
+      const st = node.wal.stats();
+      if (st.bytesWritten >= this.maxWalBytes) return true;
+    }
+    return appliedAhead >= this.maxPendingEntries;
+  }
+
+  targetCompactIndex(node) {
+    if (!node || !node.log) return 0;
+    return Math.max(0, node.lastApplied - this.minRetainEntries);
+  }
+}
