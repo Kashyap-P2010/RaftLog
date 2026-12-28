@@ -28,3 +28,21 @@ export function inspectWalDirectory(dirPath) {
     wal.close();
   }
 }
+
+
+export function detectWalAnomalies(entries = []) {
+  const anomalies = [];
+  let prevIndex = 0;
+  let prevTerm = 0;
+  for (const ent of entries) {
+    if (prevIndex > 0 && ent.index !== prevIndex + 1) {
+      anomalies.push({ kind: 'index-gap', prevIndex, index: ent.index });
+    }
+    if (ent.term < prevTerm) {
+      anomalies.push({ kind: 'term-regression', index: ent.index, prevTerm, term: ent.term });
+    }
+    prevIndex = ent.index;
+    prevTerm = ent.term;
+  }
+  return anomalies;
+}
