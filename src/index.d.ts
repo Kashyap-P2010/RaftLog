@@ -54,6 +54,7 @@ export class FrameDecoder {
 }
 export function estimateRpcBytes(msg: Record<string, unknown>): number;
 
+
 export class InMemoryNetwork {
   constructor(opts?: { dropRate?: number; minDelayTicks?: number; maxDelayTicks?: number; seed?: number });
   register(nodeId: string, onMessage: (from: string, msg: Record<string, unknown>) => void): void;
@@ -66,7 +67,6 @@ export class InMemoryNetwork {
   step(): number;
 }
 export function createClusterNetwork(opts?: Record<string, unknown>): InMemoryNetwork;
-
 
 export class TcpTransport {
   constructor(nodeId: string, peerMap?: Record<string, { host?: string; port: number }>, opts?: { maxFrameBytes?: number; timeoutMs?: number });
@@ -88,7 +88,6 @@ export function advanceCommitIndex(matchIndexMap: Map<string, number>, leaderId:
 export function handleAppendEntries(nodeState: Record<string, unknown>, logStore: LogStore, req: Record<string, unknown>): Record<string, unknown>;
 export function resolveConflictNextIndex(logStore: LogStore, prevNext: number, reply: Record<string, unknown>): number;
 
-
 export class KvStateMachine {
   apply(entry: Record<string, unknown>): { applied: boolean; duplicate?: boolean; value?: unknown };
   get(key: string): unknown;
@@ -97,14 +96,80 @@ export class KvStateMachine {
   restore(buf: Buffer | string): void;
 }
 
+
 export const ROLES: Record<string, string>;
 export class RaftNode {
   constructor(id: string, peers: string[], transport: InMemoryNetwork | TcpTransport, opts?: Record<string, unknown>);
   tick(): void;
   propose(command: Record<string, unknown>): Promise<Record<string, unknown>>;
   proposeMembershipChange(action: 'add' | 'remove', nodeId: string): Promise<Record<string, unknown>>;
+  readLinearizable(key: string): Promise<Record<string, unknown>>;
+  getDiagnostics(): Record<string, unknown>;
   compactState(upToIndex?: number): boolean;
   crash(): void;
   restart(): void;
   handleMessage(fromId: string, msg: Record<string, unknown>): void;
 }
+
+export class ReadIndexTracker {
+  constructor(maxPending?: number);
+  size(): number;
+  enqueue(readIndex: number, voterIds: string[], leaderId: string): { reqId: number | null; immediate: boolean; promise: Promise<Record<string, unknown>> };
+  recordHeartbeatAck(fromId: string, maxReqId: number, currentTerm: number, requestTerm: number, lastApplied?: number): number;
+  advanceApplied(lastApplied: number): number;
+  abortAll(reason?: string): void;
+}
+
+export class ClusterMembership {
+  constructor(initialVoters?: string[], learners?: string[]);
+  isJoint(): boolean;
+  beginJoint(targetVoters: string[]): void;
+  commitJoint(): boolean;
+  allReplicationTargets(selfId: string): string[];
+  addLearner(nodeId: string): boolean;
+  hasQuorum(ackSet: Set<string>): boolean;
+}
+export function isLearnerCaughtUp(learnerMatchIdx: number, leaderLastIdx: number, maxLagEntries?: number): boolean;
+export function promoteReadyLearner(membership: ClusterMembership, nodeId: string, learnerMatchIdx: number, leaderLastIdx: number, maxLag?: number): boolean;
+
+export class ClusterSimulator {
+  constructor(nodeCount?: number, opts?: Record<string, unknown>);
+  step(ticks?: number): void;
+  findLeader(): RaftNode | null;
+  waitForLeader(maxTicks?: number): RaftNode | null;
+  submitAndWait(command: Record<string, unknown>, maxTicks?: number): Promise<Record<string, unknown>>;
+  crashNode(nodeId: string): boolean;
+  restartNode(nodeId: string): boolean;
+  isolateNode(nodeId: string): void;
+  healNetwork(): void;
+  checkStateMachineSafety(): { ok: boolean; error?: string };
+  checkLogMatching(): { ok: boolean; error?: string };
+  snapshotStatus(): Array<Record<string, unknown>>;
+  close(): void;
+}
+
+export class ClusterMetrics {
+  recordProposal(ok: boolean, elapsedMs: number): void;
+  percentile(p: number): number;
+  totalElections(sim: ClusterSimulator): number;
+  summary(sim: ClusterSimulator): Record<string, unknown>;
+}
+export function computeThroughput(count: number, elapsedMs: number): number;
+export class ChaosRunner {
+  constructor(simulator: ClusterSimulator, seed?: number);
+  verifyAllInvariants(): { ok: boolean; error?: string };
+  runRounds(rounds?: number): Promise<{ rounds: number; committed: number; events: number; safetyOk: boolean }>;
+}
+export function runChaosSmoke(ClusterSimClass: typeof ClusterSimulator, nodeCount?: number, rounds?: number, seed?: number): Promise<{ rounds: number; committed: number; events: number; safetyOk: boolean }>;
+
+
+export class LiveTcpCluster {
+  constructor(nodeCount?: number, opts?: Record<string, unknown>);
+  start(): Promise<Record<string, { host: string; port: number }>>;
+  findLeader(): RaftNode | null;
+  waitForLeader(maxTicks?: number, tickWaitMs?: number): Promise<RaftNode | null>;
+  submitAndWait(command: Record<string, unknown>, maxTicks?: number, tickWaitMs?: number): Promise<Record<string, unknown>>;
+  statusSummary(): Array<Record<string, unknown>>;
+  close(): Promise<void>;
+}
+export function verifyTcpClusterQuorum(nodeCount?: number): Promise<{ ok: boolean; leaderId?: string; term?: number; nodes?: Array<Record<string, unknown>>; error?: string }>;

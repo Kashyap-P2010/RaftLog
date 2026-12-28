@@ -20,3 +20,10 @@ export { isLogUpToDate, evaluateVoteRequest, buildVoteRequest, evaluatePreVoteRe
 export { initLeaderReplication, advanceCommitIndex, handleAppendEntries, resolveConflictNextIndex } from './raft/replication.js';
 export { KvStateMachine } from './raft/state_machine.js';
 export { ROLES, RaftNode } from './raft/node.js';
+
+export { ReadIndexTracker } from './raft/read_index.js';
+export { ClusterMembership, isLearnerCaughtUp, promoteReadyLearner } from './raft/membership.js';
+export { ClusterSimulator } from './cluster/simulator.js';
+export { ClusterMetrics, computeThroughput } from './cluster/metrics.js';
+export { ChaosRunner, runChaosSmoke } from './cluster/chaos.js';
+export { LiveTcpCluster, verifyTcpClusterQuorum } from './cluster/tcp_cluster.js';
