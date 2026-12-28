@@ -38,3 +38,13 @@ export class ClusterHealthMonitor {
     };
   }
 }
+
+
+export function assertClusterQuorumHealthy(sim) {
+  const mon = new ClusterHealthMonitor();
+  const report = mon.inspect(sim);
+  if (!report.healthy) {
+    throw new Error(`Cluster unhealthy: leader=${report.leaderId}, active=${report.activeCount}/${report.totalCount}`);
+  }
+  return report;
+}
