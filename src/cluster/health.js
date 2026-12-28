@@ -17,6 +17,14 @@ export class ClusterHealthMonitor {
       .filter((s) => (leaderCommit - s.lastIndex) > this.maxReplicationLag)
       .map((s) => s.id);
 
+    let electionsNow = 0;
+    for (const node of sim.nodes.values()) {
+      electionsNow += (node.metrics?.electionsStarted || 0);
+    }
+    const electionDelta = Math.max(0, electionsNow - this._prevElections);
+    this._prevElections = electionsNow;
+    const stormDetected = electionDelta > this.maxElectionsPerWindow;
+
     return {
       healthy: Boolean(leader) && activeNodes.length >= quorumNeeded,
       quorumAvailable: activeNodes.length >= quorumNeeded,
@@ -24,7 +32,9 @@ export class ClusterHealthMonitor {
       leaderTerm: leader ? leader.term : 0,
       activeCount: activeNodes.length,
       totalCount: statuses.length,
-      laggingNodes
+      laggingNodes,
+      electionDelta,
+      stormDetected
     };
   }
 }
