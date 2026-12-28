@@ -46,3 +46,15 @@ export function detectWalAnomalies(entries = []) {
   }
   return anomalies;
 }
+
+
+export function formatWalReport(summary, anomalies = []) {
+  const lines = [
+    `WAL Directory : ${summary.dirPath}`,
+    `HardState     : term=${summary.currentTerm}, votedFor=${summary.votedFor ?? 'none'}`,
+    `Log Window    : entries=${summary.entryCount}, range=${summary.firstIndex ?? '-'}..${summary.lastIndex ?? '-'}`,
+    `Snapshot      : index=${summary.snapshotIndex ?? 'none'}, term=${summary.snapshotTerm ?? 'none'}`,
+    `Anomalies     : ${anomalies.length}`
+  ];
+  return lines.join('\n');
+}

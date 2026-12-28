@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { KIND_COMMAND } from '../src/storage/codec.js';
 import { WriteAheadLog } from '../src/storage/wal.js';
-import { inspectWalDirectory } from '../src/storage/wal_inspector.js';
+import { inspectWalDirectory, detectWalAnomalies, formatWalReport } from '../src/storage/wal_inspector.js';
 
 
 test('inspectWalDirectory reads hardstate, log bounds and snapshot metadata safely', () => {
@@ -24,6 +24,13 @@ test('inspectWalDirectory reads hardstate, log bounds and snapshot metadata safe
     assert.equal(summary.votedFor, 'n2');
     assert.equal(summary.entryCount, 2);
     assert.equal(summary.lastIndex, 2);
+  const issues = detectWalAnomalies([
+    { index: 1, term: 2 },
+    { index: 3, term: 1 }
+  ]);
+  assert.equal(issues.length, 2);
+  assert.match(formatWalReport(summary, issues), /Anomalies\s+: 2/);
+
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
