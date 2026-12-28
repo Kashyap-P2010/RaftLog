@@ -31,3 +31,15 @@ export function runCompactionPass(node, policy) {
   const ok = node.compactState(target);
   return { compacted: ok, targetIndex: ok ? target : 0 };
 }
+
+
+export function summarizeLogRetention(logStore) {
+  const buffered = logStore.entries.length;
+  return {
+    baseIndex: logStore.baseIndex,
+    baseTerm: logStore.baseTerm,
+    lastIndex: logStore.lastIndex(),
+    bufferedEntries: buffered,
+    hasSnapshot: Boolean(logStore.snapshotMeta)
+  };
+}

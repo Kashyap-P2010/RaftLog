@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CompactionPolicy, runCompactionPass } from '../src/storage/compactor.js';
+import { CompactionPolicy, runCompactionPass, summarizeLogRetention } from '../src/storage/compactor.js';
 import { ClusterSimulator } from '../src/cluster/simulator.js';
 
 
@@ -18,4 +18,7 @@ test('CompactionPolicy triggers WAL snapshot truncation when applied entries exc
   const out = runCompactionPass(leader, policy);
   assert.equal(out.compacted, true);
   assert.ok(leader.log.baseIndex >= 4);
+  const ret = summarizeLogRetention(sim.findLeader().log);
+  assert.ok(ret.bufferedEntries >= 1);
+
 });
