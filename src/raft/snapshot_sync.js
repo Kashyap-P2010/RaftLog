@@ -49,6 +49,17 @@ export class SnapshotTransferSession {
     };
   }
 
+  receivedBytes() {
+    return this.expectedOffset;
+  }
+
+  progressRatio(declaredTotalBytes) {
+    if (!declaredTotalBytes || declaredTotalBytes <= 0) {
+      return this.completed ? 1 : 0;
+    }
+    return Math.min(1, this.expectedOffset / declaredTotalBytes);
+  }
+
   abort(reason = 'cancelled') {
     this.aborted = true;
     this.abortReason = reason;
