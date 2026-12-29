@@ -40,3 +40,27 @@ test('SnapshotTransferSession reassembles chunks and ignores duplicate offsets s
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+import { SnapshotTransferManager } from '../src/raft/snapshot_sync.js';
+
+
+test('SnapshotTransferManager advances peer cursors and handles retry exhaustion', () => {
+  const payload = Buffer.alloc(192, 7);
+  const chunks = sliceSnapshotChunks(payload, 64);
+  const mgr = new SnapshotTransferManager({ chunkSize: 64, maxRetries: 2 });
+
+  mgr.beginForPeer('node-3', 20, payload.length);
+  assert.deepEqual(mgr.activePeers(), ['node-3']);
+
+  const c0 = mgr.nextChunkFor('node-3', chunks);
+  assert.equal(c0.offset, 0);
+  mgr.ackChunk('node-3', c0.data.length, c0.done);
+
+  const r1 = mgr.recordRetry('node-3');
+  assert.equal(r1.exhausted, false);
+  const r2 = mgr.recordRetry('node-3');
+  assert.equal(r2.exhausted, false);
+  const r3 = mgr.recordRetry('node-3');
+  assert.equal(r3.exhausted, true);
+  assert.deepEqual(mgr.activePeers(), []);
+});

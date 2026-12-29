@@ -86,3 +86,58 @@ export class SnapshotTransferSession {
     return { writtenBytes: written, meta: assembled.meta };
   }
 }
+
+
+export class SnapshotTransferManager {
+  constructor(opts = {}) {
+    this.chunkSize = opts.chunkSize || 4096;
+    this.maxRetries = opts.maxRetries || 5;
+    this.peerCursors = new Map();
+  }
+
+  beginForPeer(peerId, lastIncludedIndex, totalBytes) {
+    const state = {
+      peerId,
+      lastIncludedIndex,
+      totalBytes,
+      nextOffset: 0,
+      retries: 0,
+      finished: totalBytes === 0
+    };
+    this.peerCursors.set(peerId, state);
+    return state;
+  }
+
+  nextChunkFor(peerId, chunks) {
+    const st = this.peerCursors.get(peerId);
+    if (!st || st.finished) return null;
+    const found = chunks.find((c) => c.offset === st.nextOffset);
+    return found || null;
+  }
+
+  ackChunk(peerId, chunkBytes, isDone) {
+    const st = this.peerCursors.get(peerId);
+    if (!st) return null;
+    st.nextOffset += chunkBytes;
+    st.retries = 0;
+    if (isDone || st.nextOffset >= st.totalBytes) {
+      st.finished = true;
+    }
+    return { ...st };
+  }
+
+  recordRetry(peerId) {
+    const st = this.peerCursors.get(peerId);
+    if (!st) return { exhausted: true, retries: 0 };
+    st.retries += 1;
+    const exhausted = st.retries > this.maxRetries;
+    if (exhausted) {
+      this.peerCursors.delete(peerId);
+    }
+    return { exhausted, retries: st.retries };
+  }
+
+  activePeers() {
+    return Array.from(this.peerCursors.keys());
+  }
+}
