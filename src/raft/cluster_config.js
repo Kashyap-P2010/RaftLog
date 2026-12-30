@@ -55,3 +55,13 @@ export function calculateReplicationWindow(cfg, tickDurationMs = 15) {
     maxElectionTimeoutMs: (c.baseElectionTicks + (c.nodeCount - 1) * c.electionStaggerTicks) * tickDurationMs
   };
 }
+
+
+export function formatConfigSummary(cfg) {
+  const win = calculateReplicationWindow(cfg);
+  return [
+    `Cluster nodes=${cfg.nodeCount} quorum=${win.quorumSize}`,
+    `Heartbeat=${win.heartbeatIntervalMs}ms ElectionWindow=${win.minElectionTimeoutMs}-${win.maxElectionTimeoutMs}ms`,
+    `PreVote=${Boolean(cfg.enablePreVote)} SnapshotChunk=${cfg.snapshotChunkBytes}B`
+  ].join(' | ');
+}
