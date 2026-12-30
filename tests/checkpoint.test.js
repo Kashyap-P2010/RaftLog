@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ClusterSimulator } from '../src/cluster/simulator.js';
-import { ClusterCheckpointStore } from '../src/cluster/checkpoint.js';
+import { ClusterCheckpointStore, summarizeCheckpointDiff } from '../src/cluster/checkpoint.js';
 
 
 test('ClusterCheckpointStore exports sealed JSON checkpoint and detects tampering', async () => {
@@ -28,6 +28,30 @@ test('ClusterCheckpointStore exports sealed JSON checkpoint and detects tamperin
     const bad = store.verifyCheckpointFile(exported.path);
     assert.equal(bad.valid, false);
     assert.equal(bad.reason, 'checksum-mismatch');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+
+test('ClusterCheckpointStore lists files and summarizeCheckpointDiff tracks progress', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raftckpt2-'));
+  try {
+    const sim = new ClusterSimulator(3);
+    sim.waitForLeader(100);
+    const store = new ClusterCheckpointStore(dir);
+    const c1 = store.exportCluster(sim, 'step-1');
+
+    await sim.submitAndWait({ op: 'set', key: 'k1', value: 'v1' }, 40);
+    await sim.submitAndWait({ op: 'set', key: 'k2', value: 'v2' }, 40);
+    const c2 = store.exportCluster(sim, 'step-2');
+
+    const listed = store.listCheckpoints();
+    assert.equal(listed.length, 2);
+
+    const diff = summarizeCheckpointDiff(store.loadCheckpoint(c1.path), store.loadCheckpoint(c2.path));
+    assert.ok(diff.deltas.length >= 1);
+    assert.ok(diff.deltas.every((d) => d.commitDelta >= 2));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

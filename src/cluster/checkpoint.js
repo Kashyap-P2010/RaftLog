@@ -85,3 +85,23 @@ export class ClusterCheckpointStore {
     }
   }
 }
+
+
+export function summarizeCheckpointDiff(ckptA, ckptB) {
+  const mapA = new Map((ckptA.nodes || []).map((n) => [n.id, n]));
+  const deltas = [];
+  for (const b of ckptB.nodes || []) {
+    const a = mapA.get(b.id);
+    if (!a) {
+      deltas.push({ nodeId: b.id, change: 'added', commitDelta: b.commitIndex });
+    } else if (a.commitIndex !== b.commitIndex || a.currentTerm !== b.currentTerm) {
+      deltas.push({
+        nodeId: b.id,
+        change: 'updated',
+        termDelta: b.currentTerm - a.currentTerm,
+        commitDelta: b.commitIndex - a.commitIndex
+      });
+    }
+  }
+  return { leaderBefore: ckptA.leaderId, leaderAfter: ckptB.leaderId, deltas };
+}
