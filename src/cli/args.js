@@ -28,3 +28,12 @@ export function parseCliArgs(argv = []) {
   }
   return { command: positional[0] || 'help', rest: positional.slice(1), flags };
 }
+
+
+export function parseIntFlag(flags, name, fallback, minVal = 1, maxVal = 100000) {
+  const raw = flags[name];
+  if (raw === undefined || typeof raw === 'boolean') return fallback;
+  const parsed = Number.parseInt(String(raw), 10);
+  if (Number.isNaN(parsed)) return fallback;
+  return Math.max(minVal, Math.min(maxVal, parsed));
+}
