@@ -29,3 +29,29 @@ export function validateClusterConfig(raw = {}) {
   }
   return { ok: errors.length === 0, errors, config: cfg };
 }
+
+
+export function createElectionSchedule(nodeIds, baseTicks = 10, staggerTicks = 4) {
+  if (!Array.isArray(nodeIds) || nodeIds.length === 0) {
+    throw new Error('createElectionSchedule requires non-empty nodeIds');
+  }
+  const schedule = new Map();
+  nodeIds.forEach((id, idx) => {
+    schedule.set(id, baseTicks + idx * staggerTicks);
+  });
+  return schedule;
+}
+
+export function calculateReplicationWindow(cfg, tickDurationMs = 15) {
+  const validated = validateClusterConfig(cfg);
+  if (!validated.ok) {
+    throw new Error(`Invalid cluster config: ${validated.errors.join('; ')}`);
+  }
+  const c = validated.config;
+  return {
+    quorumSize: Math.floor(c.nodeCount / 2) + 1,
+    heartbeatIntervalMs: c.heartbeatIntervalTicks * tickDurationMs,
+    minElectionTimeoutMs: c.baseElectionTicks * tickDurationMs,
+    maxElectionTimeoutMs: (c.baseElectionTicks + (c.nodeCount - 1) * c.electionStaggerTicks) * tickDurationMs
+  };
+}
