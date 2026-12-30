@@ -30,3 +30,9 @@ export function formatMetricsLine(summary) {
     `p95=${summary.p95Ms}ms`
   ].join(' | ');
 }
+
+
+export function formatScenarioBanner(title) {
+  const bar = '='.repeat(Math.max(12, title.length + 4));
+  return `${bar}\n  ${title}\n${bar}`;
+}
