@@ -46,6 +46,26 @@ export class ClusterCheckpointStore {
     return { path: fullPath, fileName, checksum, nodeCount: nodes.length };
   }
 
+  loadCheckpoint(filePath) {
+    const check = this.verifyCheckpointFile(filePath);
+    if (!check.valid) {
+      throw new Error(`Invalid checkpoint (${check.reason})`);
+    }
+    return check.checkpoint;
+  }
+
+  listCheckpoints() {
+    if (!fs.existsSync(this.baseDir)) return [];
+    return fs.readdirSync(this.baseDir)
+      .filter((name) => name.endsWith('.raftckpt.json'))
+      .sort()
+      .map((name) => {
+        const fullPath = path.join(this.baseDir, name);
+        const st = fs.statSync(fullPath);
+        return { name, path: fullPath, sizeBytes: st.size };
+      });
+  }
+
   verifyCheckpointFile(filePath) {
     if (!fs.existsSync(filePath)) {
       return { valid: false, reason: 'missing-file' };
