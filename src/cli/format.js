@@ -17,3 +17,16 @@ export function formatClusterTable(rows) {
   });
   return [header, rule, ...body].join('\n');
 }
+
+
+export function formatMetricsLine(summary) {
+  return [
+    `proposals=${summary.proposals}`,
+    `failures=${summary.failures}`,
+    `elections=${summary.elections || 0}`,
+    `rpc=${summary.rpcDelivered}/${summary.rpcSent}`,
+    `dropped=${summary.rpcDropped}`,
+    `partitioned=${summary.rpcPartitioned}`,
+    `p95=${summary.p95Ms}ms`
+  ].join(' | ');
+}
