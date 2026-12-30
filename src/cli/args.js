@@ -37,3 +37,8 @@ export function parseIntFlag(flags, name, fallback, minVal = 1, maxVal = 100000)
   if (Number.isNaN(parsed)) return fallback;
   return Math.max(minVal, Math.min(maxVal, parsed));
 }
+
+
+export function hasFlag(flags, name) {
+  return Boolean(flags && flags[name]);
+}
