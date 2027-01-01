@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { WriteAheadLog } from '../src/storage/wal.js';
+import { KIND_COMMAND } from '../src/storage/codec.js';
+import { parseCliArgs } from '../src/cli/args.js';
+import { runCli } from '../src/cli/commands.js';
+import { runAllScenarios } from '../demo.mjs';
+
+
+test('parseCliArgs and CLI subcommands run end-to-end cleanly', async () => {
+  const parsed = parseCliArgs(['bench', '--nodes=3', '--count', '25']);
+  assert.equal(parsed.command, 'bench');
+  assert.equal(parsed.flags.nodes, '3');
+  assert.equal(parsed.flags.count, '25');
+
+  const help = await runCli(['--help']);
+  assert.equal(help.ok, true);
+  assert.match(help.output, /RaftLog/);
+
+  const bench = await runCli(['bench', '--nodes=3', '--count=25']);
+  assert.equal(bench.ok, true);
+  assert.match(bench.output, /25 ops across 3 nodes/);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'raftcli-'));
+  try {
+    const wal = new WriteAheadLog(dir);
+    wal.appendEntries([{ index: 1, term: 1, kind: KIND_COMMAND, command: { op: 'set', key: 'x', value: 1 } }]);
+    wal.close();
+    const ver = await runCli(['verify', dir]);
+    assert.equal(ver.ok, true);
+    assert.equal(JSON.parse(ver.output).walEntries, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  const demoOut = await runAllScenarios();
+  assert.match(demoOut, /Leader elected|Election & Quorum/);
+});
