@@ -36,6 +36,7 @@ export { parseCliArgs, parseIntFlag, hasFlag } from './cli/args.js';
 export { formatClusterTable, formatMetricsLine, formatScenarioBanner } from './cli/format.js';
 export { formatHelpText, runVerifyCommand, runBenchCommand, runChaosCommand, runCli } from './cli/commands.js';
 
+
 export { SnapshotTransferSession, SnapshotTransferManager } from './raft/snapshot_sync.js';
 export { ClusterCheckpointStore, summarizeCheckpointDiff } from './cluster/checkpoint.js';
 export {
@@ -45,3 +46,5 @@ export {
   calculateReplicationWindow,
   formatConfigSummary
 } from './raft/cluster_config.js';
+
+export const RAFTLOG_PROTOCOL_VERSION = 1;

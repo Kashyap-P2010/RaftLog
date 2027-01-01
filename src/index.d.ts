@@ -2,7 +2,6 @@ export function crc32(input: string | Uint8Array, seed?: number): number;
 export function crc32Hex(input: string | Uint8Array): string;
 export function verifyCrc32(payload: string | Uint8Array, expected: number | string): boolean;
 
-
 export const RECORD_HEADER_SIZE: number;
 export const MAX_RECORD_BYTES: number;
 export const KIND_COMMAND: number;
@@ -245,3 +244,6 @@ export function validateClusterConfig(raw?: Record<string, unknown>): { ok: bool
 export function createElectionSchedule(nodeIds: string[], baseTicks?: number, staggerTicks?: number): Map<string, number>;
 export function calculateReplicationWindow(cfg: Record<string, unknown>, tickDurationMs?: number): Record<string, number>;
 export function formatConfigSummary(cfg: Record<string, unknown>): string;
+
+
+export const RAFTLOG_PROTOCOL_VERSION: number;
