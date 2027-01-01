@@ -35,3 +35,6 @@ export { ClusterHealthMonitor, assertClusterQuorumHealthy } from './cluster/heal
 export { parseCliArgs, parseIntFlag, hasFlag } from './cli/args.js';
 export { formatClusterTable, formatMetricsLine, formatScenarioBanner } from './cli/format.js';
 export { formatHelpText, runVerifyCommand, runBenchCommand, runCli } from './cli/commands.js';
+
+export { SnapshotTransferSession, SnapshotTransferManager } from './raft/snapshot_sync.js';
+export { ClusterCheckpointStore, summarizeCheckpointDiff } from './cluster/checkpoint.js';

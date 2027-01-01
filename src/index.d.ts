@@ -76,13 +76,13 @@ export class TcpTransport {
   close(): Promise<void>;
 }
 
-
 export function isLogUpToDate(candLastTerm: number, candLastIndex: number, myLastTerm: number, myLastIndex: number): boolean;
 export function evaluateVoteRequest(nodeState: Record<string, unknown>, logStore: LogStore, req: Record<string, unknown>): Record<string, unknown>;
 export function buildVoteRequest(nodeId: string, term: number, logStore: LogStore): Record<string, unknown>;
 export function evaluatePreVoteRequest(nodeState: Record<string, unknown>, logStore: LogStore, req: Record<string, unknown>, leaderLeaseActive?: boolean): Record<string, unknown>;
 export function buildPreVoteRequest(nodeId: string, nextTerm: number, logStore: LogStore): Record<string, unknown>;
 export function quorumSize(memberCount: number): number;
+
 
 export function initLeaderReplication(peers: string[], lastLogIndex: number): { nextIndex: Map<string, number>; matchIndex: Map<string, number> };
 export function advanceCommitIndex(matchIndexMap: Map<string, number>, leaderId: string, allMembers: string[], currentTerm: number, logStore: LogStore, prevCommit: number): number;
@@ -148,7 +148,6 @@ export class ClusterSimulator {
   close(): void;
 }
 
-
 export class ClusterMetrics {
   recordProposal(ok: boolean, elapsedMs: number): void;
   percentile(p: number): number;
@@ -173,6 +172,7 @@ export class LiveTcpCluster {
   close(): Promise<void>;
 }
 export function verifyTcpClusterQuorum(nodeCount?: number): Promise<{ ok: boolean; leaderId?: string; term?: number; nodes?: Array<Record<string, unknown>>; error?: string }>;
+
 
 export class LeaderLease {
   constructor(opts?: { leaseDurationTicks?: number; clockSkewTolerance?: number });
@@ -211,3 +211,31 @@ export function formatHelpText(): string;
 export function runVerifyCommand(dirPath: string): Promise<{ ok: boolean; output: string }>;
 export function runBenchCommand(flags?: Record<string, string | boolean>): Promise<{ ok: boolean; output: string }>;
 export function runCli(argv?: string[]): Promise<{ ok: boolean; output: string }>;
+
+export class SnapshotTransferSession {
+  constructor(meta: { lastIncludedIndex: number; lastIncludedTerm: number }, opts?: { maxTotalBytes?: number });
+  receiveChunk(chunk: { offset: number; data: Buffer; done?: boolean }): Record<string, unknown>;
+  receivedBytes(): number;
+  progressRatio(declaredTotalBytes: number): number;
+  abort(reason?: string): void;
+  reassemble(): { meta: Record<string, unknown>; data: Buffer } | null;
+  commitToStore(dirPath: string): { writtenBytes: number; meta: Record<string, unknown> };
+}
+
+export class SnapshotTransferManager {
+  constructor(opts?: { chunkSize?: number; maxRetries?: number });
+  beginForPeer(peerId: string, lastIncludedIndex: number, totalBytes: number): Record<string, unknown>;
+  nextChunkFor(peerId: string, chunks: Array<{ offset: number; data: Buffer; done: boolean }>): Record<string, unknown> | null;
+  ackChunk(peerId: string, chunkBytes: number, isDone: boolean): Record<string, unknown> | null;
+  recordRetry(peerId: string): { exhausted: boolean; retries: number };
+  activePeers(): string[];
+}
+
+export class ClusterCheckpointStore {
+  constructor(baseDir: string);
+  exportCluster(sim: ClusterSimulator, label?: string): { path: string; fileName: string; checksum: string; nodeCount: number };
+  loadCheckpoint(filePath: string): Record<string, unknown>;
+  listCheckpoints(): Array<{ name: string; path: string; sizeBytes: number }>;
+  verifyCheckpointFile(filePath: string): { valid: boolean; reason?: string; checkpoint?: Record<string, unknown> };
+}
+export function summarizeCheckpointDiff(ckptA: Record<string, unknown>, ckptB: Record<string, unknown>): Record<string, unknown>;
