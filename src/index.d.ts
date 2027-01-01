@@ -210,6 +210,7 @@ export function formatScenarioBanner(title: string): string;
 export function formatHelpText(): string;
 export function runVerifyCommand(dirPath: string): Promise<{ ok: boolean; output: string }>;
 export function runBenchCommand(flags?: Record<string, string | boolean>): Promise<{ ok: boolean; output: string }>;
+export function runChaosCommand(flags?: Record<string, string | boolean>): Promise<{ ok: boolean; output: string }>;
 export function runCli(argv?: string[]): Promise<{ ok: boolean; output: string }>;
 
 export class SnapshotTransferSession {
@@ -239,3 +240,8 @@ export class ClusterCheckpointStore {
   verifyCheckpointFile(filePath: string): { valid: boolean; reason?: string; checkpoint?: Record<string, unknown> };
 }
 export function summarizeCheckpointDiff(ckptA: Record<string, unknown>, ckptB: Record<string, unknown>): Record<string, unknown>;
+export const DEFAULT_CLUSTER_CONFIG: Record<string, unknown>;
+export function validateClusterConfig(raw?: Record<string, unknown>): { ok: boolean; errors: string[]; config: Record<string, unknown> };
+export function createElectionSchedule(nodeIds: string[], baseTicks?: number, staggerTicks?: number): Map<string, number>;
+export function calculateReplicationWindow(cfg: Record<string, unknown>, tickDurationMs?: number): Record<string, number>;
+export function formatConfigSummary(cfg: Record<string, unknown>): string;

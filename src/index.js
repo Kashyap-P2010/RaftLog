@@ -34,7 +34,14 @@ export { CompactionPolicy, runCompactionPass, summarizeLogRetention } from './st
 export { ClusterHealthMonitor, assertClusterQuorumHealthy } from './cluster/health.js';
 export { parseCliArgs, parseIntFlag, hasFlag } from './cli/args.js';
 export { formatClusterTable, formatMetricsLine, formatScenarioBanner } from './cli/format.js';
-export { formatHelpText, runVerifyCommand, runBenchCommand, runCli } from './cli/commands.js';
+export { formatHelpText, runVerifyCommand, runBenchCommand, runChaosCommand, runCli } from './cli/commands.js';
 
 export { SnapshotTransferSession, SnapshotTransferManager } from './raft/snapshot_sync.js';
 export { ClusterCheckpointStore, summarizeCheckpointDiff } from './cluster/checkpoint.js';
+export {
+  DEFAULT_CLUSTER_CONFIG,
+  validateClusterConfig,
+  createElectionSchedule,
+  calculateReplicationWindow,
+  formatConfigSummary
+} from './raft/cluster_config.js';
