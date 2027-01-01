@@ -51,3 +51,18 @@ test('CLI supports --json demo output and accurate throughput calculation', asyn
   assert.equal(parsed.logMatching, true);
   assert.equal(parsed.stateMachineSafety, true);
 });
+
+
+test('CLI inspect subcommand prints WAL bounds and zero anomalies', async () => {
+  const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'raftinsp-cli-'));
+  try {
+    const w = new WriteAheadLog(dir2);
+    w.appendEntries([{ index: 1, term: 1, kind: KIND_COMMAND, command: { op: 'set', key: 'i', value: 1 } }]);
+    w.close();
+    const out = await runCli(['inspect', dir2]);
+    assert.equal(out.ok, true);
+    assert.match(out.output, /Anomalies\s+: 0/);
+  } finally {
+    fs.rmSync(dir2, { recursive: true, force: true });
+  }
+});
