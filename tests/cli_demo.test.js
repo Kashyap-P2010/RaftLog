@@ -66,3 +66,11 @@ test('CLI inspect subcommand prints WAL bounds and zero anomalies', async () => 
     fs.rmSync(dir2, { recursive: true, force: true });
   }
 });
+
+test('CLI chaos subcommand runs fault rounds cleanly with JSON output', async () => {
+  const out = await runCli(['chaos', '--nodes=5', '--rounds=4', '--seed=99', '--json']);
+  assert.equal(out.ok, true);
+  const parsed = JSON.parse(out.output);
+  assert.equal(parsed.rounds, 4);
+  assert.equal(parsed.safetyOk, true);
+});

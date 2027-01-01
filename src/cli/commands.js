@@ -4,6 +4,7 @@ import { inspectWalDirectory, detectWalAnomalies, formatWalReport } from '../sto
 import { SnapshotStore } from '../storage/snapshot.js';
 import { ClusterSimulator } from '../cluster/simulator.js';
 import { ClusterMetrics, computeThroughput } from '../cluster/metrics.js';
+import { ChaosRunner } from '../cluster/chaos.js';
 import { parseCliArgs, parseIntFlag, hasFlag } from './args.js';
 import { formatClusterTable, formatMetricsLine, formatScenarioBanner } from './format.js';
 
@@ -17,6 +18,7 @@ export function formatHelpText() {
     '  bench [--count=200]     Benchmark committed KV writes across cluster',
     '  verify <dir>            Validate WAL CRC32 frames and snapshot integrity',
     '  inspect <dir>           Audit WAL index continuity and print anomaly report',
+    '  chaos [--rounds=6]      Run seeded fault-injection chaos rounds and safety checks',
     '  help                    Show command reference'
   ].join('\n');
 }
@@ -45,6 +47,26 @@ export async function runVerifyCommand(dirPath) {
   } finally {
     wal.close();
   }
+}
+
+export async function runChaosCommand(flags = {}) {
+  const nodes = parseIntFlag(flags, 'nodes', 5, 3, 9);
+  const rounds = parseIntFlag(flags, 'rounds', 6, 1, 50);
+  const seed = parseIntFlag(flags, 'seed', 42, 1, 1000000);
+  const sim = new ClusterSimulator(nodes);
+  const runner = new ChaosRunner(sim, seed);
+  const report = await runner.runRounds(rounds);
+  if (hasFlag(flags, 'json')) {
+    return { ok: report.safetyOk, output: JSON.stringify(report, null, 2) };
+  }
+  return {
+    ok: report.safetyOk,
+    output: [
+      formatScenarioBanner('RaftLog Fault-Injection Chaos Suite'),
+      `Nodes=${nodes} Rounds=${report.rounds} Committed=${report.committed} FaultEvents=${report.events}`,
+      `Safety invariants: ${report.safetyOk}`
+    ].join('\n')
+  };
 }
 
 export async function runBenchCommand(flags = {}) {
@@ -96,6 +118,9 @@ export async function runCli(argv = []) {
   }
   if (command === 'bench') {
     return runBenchCommand(flags);
+  }
+  if (command === 'chaos') {
+    return runChaosCommand(flags);
   }
   if (command === 'demo') {
     const nodes = parseIntFlag(flags, 'nodes', 5, 3, 9);
