@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import { WriteAheadLog } from '../storage/wal.js';
+import { inspectWalDirectory, detectWalAnomalies, formatWalReport } from '../storage/wal_inspector.js';
 import { SnapshotStore } from '../storage/snapshot.js';
 import { ClusterSimulator } from '../cluster/simulator.js';
 import { ClusterMetrics, computeThroughput } from '../cluster/metrics.js';
@@ -15,6 +16,7 @@ export function formatHelpText() {
     '  demo [--nodes=5]        Run leader failover & replication demonstration',
     '  bench [--count=200]     Benchmark committed KV writes across cluster',
     '  verify <dir>            Validate WAL CRC32 frames and snapshot integrity',
+    '  inspect <dir>           Audit WAL index continuity and print anomaly report',
     '  help                    Show command reference'
   ].join('\n');
 }
@@ -79,6 +81,18 @@ export async function runCli(argv = []) {
   }
   if (command === 'verify') {
     return runVerifyCommand(rest[0]);
+  }
+  if (command === 'inspect') {
+    if (!rest[0]) return { ok: false, output: 'Usage: raftlog inspect <wal-dir>' };
+    const summary = inspectWalDirectory(rest[0]);
+    const wal = new WriteAheadLog(rest[0]);
+    try {
+      const { entries } = wal.recoverAll();
+      const issues = detectWalAnomalies(entries);
+      return { ok: issues.length === 0, output: formatWalReport(summary, issues) };
+    } finally {
+      wal.close();
+    }
   }
   if (command === 'bench') {
     return runBenchCommand(flags);
