@@ -1,12 +1,14 @@
 {
   "name": "raftlog",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "Embedded Raft consensus log, WAL, snapshot and cluster simulation engine",
   "type": "module",
   "main": "src/index.js",
   "types": "src/index.d.ts",
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "demo": "node demo.mjs --all",
+    "bench": "node bin/raftlog.js bench"
   },
   "keywords": [
     "raft",
@@ -21,5 +23,8 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/Kashyap-P2010/RaftLog.git"
+  },
+  "bin": {
+    "raftlog": "./bin/raftlog.js"
   }
 }
