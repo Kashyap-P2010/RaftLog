@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { WriteAheadLog } from '../storage/wal.js';
 import { SnapshotStore } from '../storage/snapshot.js';
 import { ClusterSimulator } from '../cluster/simulator.js';
-import { ClusterMetrics } from '../cluster/metrics.js';
+import { ClusterMetrics, computeThroughput } from '../cluster/metrics.js';
 import { parseCliArgs, parseIntFlag } from './args.js';
 import { formatClusterTable, formatMetricsLine } from './format.js';
 
@@ -12,8 +12,8 @@ export function formatHelpText() {
     'RaftLog - Embedded Raft Consensus & Replicated Log Engine',
     '',
     'Commands:',
-    '  demo [--nodes=5]        Run multi-scenario Raft cluster demonstration',
-    '  bench [--count=200]     Benchmark committed KV writes across a 5-node cluster',
+    '  demo [--nodes=5]        Run leader failover & replication demonstration',
+    '  bench [--count=200]     Benchmark committed KV writes across cluster',
     '  verify <dir>            Validate WAL CRC32 frames and snapshot integrity',
     '  help                    Show command reference'
   ].join('\n');
@@ -60,13 +60,13 @@ export async function runBenchCommand(flags = {}) {
     metrics.recordProposal(Boolean(res && res.ok), performance.now() - t0);
   }
   const totalMs = Math.max(0.1, performance.now() - startMs);
-  const summary = metrics.summary(sim);
+  const opsSec = computeThroughput(count, totalMs);
   const safety = sim.checkLogMatching();
   return {
     ok: safety.ok,
     output: [
-      `Benchmark completed: ${count} ops across ${nodes} nodes in ${totalMs.toFixed(1)}ms`,
-      formatMetricsLine(summary),
+      `Benchmark completed: ${count} ops across ${nodes} nodes in ${totalMs.toFixed(1)}ms (${opsSec} ops/sec)`,
+      formatMetricsLine(metrics.summary(sim)),
       `Log matching invariant: ${safety.ok}`
     ].join('\n')
   };
@@ -87,14 +87,24 @@ export async function runCli(argv = []) {
     const nodes = parseIntFlag(flags, 'nodes', 5, 3, 9);
     const sim = new ClusterSimulator(nodes);
     const leader = sim.waitForLeader(100);
-    await sim.submitAndWait({ op: 'set', key: 'cluster', value: 'raftlog-ready' });
-    await sim.submitAndWait({ op: 'incr', key: 'visits', delta: 1 });
+    if (!leader) return { ok: false, output: 'Cluster failed to elect leader' };
+    await sim.submitAndWait({ op: 'set', key: 'service', value: 'auth-gw' });
+    await sim.submitAndWait({ op: 'cas', key: 'epoch', expected: undefined, value: 1 });
+    await sim.submitAndWait({ op: 'incr', key: 'epoch', delta: 4 });
     sim.step(8);
+    const deadId = leader.id;
+    sim.crashNode(deadId);
+    const nextLeader = sim.waitForLeader(120);
+    if (nextLeader) await sim.submitAndWait({ op: 'set', key: 'failover', value: nextLeader.id });
+    sim.step(8);
+    const safety = sim.checkLogMatching();
+    const smSafety = sim.checkStateMachineSafety();
     return {
-      ok: sim.checkLogMatching().ok,
+      ok: safety.ok && smSafety.ok && Boolean(nextLeader),
       output: [
-        `Elected leader: ${leader ? leader.id : 'none'} (term ${leader ? leader.currentTerm : 0})`,
-        formatClusterTable(sim.snapshotStatus())
+        `Initial leader: ${deadId} -> crashed -> failover leader: ${nextLeader ? nextLeader.id : 'none'}`,
+        formatClusterTable(sim.snapshotStatus()),
+        `Safety invariants: logMatching=${safety.ok}, stateMachine=${smSafety.ok}`
       ].join('\n')
     };
   }
