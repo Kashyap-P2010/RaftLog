@@ -27,3 +27,24 @@ export { ClusterSimulator } from './cluster/simulator.js';
 export { ClusterMetrics, computeThroughput } from './cluster/metrics.js';
 export { ChaosRunner, runChaosSmoke } from './cluster/chaos.js';
 export { LiveTcpCluster, verifyTcpClusterQuorum } from './cluster/tcp_cluster.js';
+
+export { LeaderLease, remainingLeaseTicks, createAdaptiveLease } from './raft/lease.js';
+export { inspectWalDirectory, detectWalAnomalies, formatWalReport } from './storage/wal_inspector.js';
+export { CompactionPolicy, runCompactionPass, summarizeLogRetention } from './storage/compactor.js';
+export { ClusterHealthMonitor, assertClusterQuorumHealthy } from './cluster/health.js';
+export { parseCliArgs, parseIntFlag, hasFlag } from './cli/args.js';
+export { formatClusterTable, formatMetricsLine, formatScenarioBanner } from './cli/format.js';
+export { formatHelpText, runVerifyCommand, runBenchCommand, runChaosCommand, runCli } from './cli/commands.js';
+
+
+export { SnapshotTransferSession, SnapshotTransferManager } from './raft/snapshot_sync.js';
+export { ClusterCheckpointStore, summarizeCheckpointDiff } from './cluster/checkpoint.js';
+export {
+  DEFAULT_CLUSTER_CONFIG,
+  validateClusterConfig,
+  createElectionSchedule,
+  calculateReplicationWindow,
+  formatConfigSummary
+} from './raft/cluster_config.js';
+
+export const RAFTLOG_PROTOCOL_VERSION = 1;
