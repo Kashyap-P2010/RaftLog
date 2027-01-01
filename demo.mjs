@@ -1,4 +1,5 @@
-// RaftLog standalone demo: automated fault-tolerance scenario runner
+// RaftLog standalone demo: automated fault-tolerance suite + interactive REPL
+import readline from 'node:readline';
 import { ClusterSimulator } from './src/cluster/simulator.js';
 import { ClusterMetrics } from './src/cluster/metrics.js';
 import { formatClusterTable, formatMetricsLine } from './src/cli/format.js';
@@ -62,6 +63,63 @@ export async function runAllScenarios() {
   return out.join('\n');
 }
 
-if (process.argv.includes('--all')) {
-  process.stdout.write(await runAllScenarios() + '\n');
+
+export async function runInteractiveRepl() {
+  const sim = new ClusterSimulator(5);
+  const l = sim.waitForLeader(120);
+  process.stdout.write(`RaftLog Interactive Cluster (Leader: ${l ? l.id : 'none'}, Term ${l ? l.currentTerm : 0})\n`);
+  process.stdout.write('Commands: status | set <k> <v> | get <k> | kill <id> | restart <id> | isolate <id> | heal | compact | auto | exit\n');
+
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout, prompt: 'raftlog> ' });
+  rl.prompt();
+  for await (const rawLine of rl) {
+    const parts = rawLine.trim().split(/\s+/).filter(Boolean);
+    const cmd = parts[0];
+    if (!cmd) { rl.prompt(); continue; }
+    if (cmd === 'exit' || cmd === 'quit') break;
+    if (cmd === 'status') {
+      sim.step(2);
+      process.stdout.write(formatClusterTable(sim.snapshotStatus()) + '\n');
+    } else if (cmd === 'set' && parts[1]) {
+      const res = await sim.submitAndWait({ op: 'set', key: parts[1], value: parts.slice(2).join(' ') || '' }, 60);
+      sim.step(4);
+      process.stdout.write(JSON.stringify(res) + '\n');
+    } else if (cmd === 'get' && parts[1]) {
+      const ldr = sim.findLeader();
+      process.stdout.write(`${parts[1]} = ${JSON.stringify(ldr ? ldr.fsm.get(parts[1]) : null)}\n`);
+    } else if (cmd === 'kill' && parts[1]) {
+      sim.crashNode(parts[1]);
+      const nxt = sim.waitForLeader(120);
+      process.stdout.write(`Killed ${parts[1]}. Current leader: ${nxt ? nxt.id : 'none'}\n`);
+    } else if (cmd === 'restart' && parts[1]) {
+      sim.restartNode(parts[1]);
+      sim.step(12);
+      process.stdout.write(`Restarted ${parts[1]} and caught up log.\n`);
+    } else if (cmd === 'isolate' && parts[1]) {
+      sim.isolateNode(parts[1]);
+      process.stdout.write(`Isolated ${parts[1]} from cluster.\n`);
+    } else if (cmd === 'heal') {
+      sim.healNetwork();
+      sim.step(12);
+      process.stdout.write('Healed all network partitions.\n');
+    } else if (cmd === 'compact') {
+      for (const n of sim.nodes.values()) n.compactState();
+      process.stdout.write('Compacted logs to current applied snapshot.\n');
+    } else if (cmd === 'auto') {
+      process.stdout.write(await runAllScenarios() + '\n');
+    } else {
+      process.stdout.write('Unknown command. Try: status, set k v, get k, kill node-1, restart node-1, isolate node-2, heal, compact, auto, exit\n');
+    }
+    rl.prompt();
+  }
+  rl.close();
+}
+
+const isMain = process.argv[1] && process.argv[1].endsWith('demo.mjs');
+if (isMain) {
+  if (process.argv.includes('--all') || !process.stdin.isTTY) {
+    process.stdout.write(await runAllScenarios() + '\n');
+  } else {
+    await runInteractiveRepl();
+  }
 }
