@@ -2,6 +2,7 @@ export function crc32(input: string | Uint8Array, seed?: number): number;
 export function crc32Hex(input: string | Uint8Array): string;
 export function verifyCrc32(payload: string | Uint8Array, expected: number | string): boolean;
 
+
 export const RECORD_HEADER_SIZE: number;
 export const MAX_RECORD_BYTES: number;
 export const KIND_COMMAND: number;
@@ -54,7 +55,6 @@ export class FrameDecoder {
 }
 export function estimateRpcBytes(msg: Record<string, unknown>): number;
 
-
 export class InMemoryNetwork {
   constructor(opts?: { dropRate?: number; minDelayTicks?: number; maxDelayTicks?: number; seed?: number });
   register(nodeId: string, onMessage: (from: string, msg: Record<string, unknown>) => void): void;
@@ -76,6 +76,7 @@ export class TcpTransport {
   close(): Promise<void>;
 }
 
+
 export function isLogUpToDate(candLastTerm: number, candLastIndex: number, myLastTerm: number, myLastIndex: number): boolean;
 export function evaluateVoteRequest(nodeState: Record<string, unknown>, logStore: LogStore, req: Record<string, unknown>): Record<string, unknown>;
 export function buildVoteRequest(nodeId: string, term: number, logStore: LogStore): Record<string, unknown>;
@@ -95,7 +96,6 @@ export class KvStateMachine {
   snapshot(): Buffer;
   restore(buf: Buffer | string): void;
 }
-
 
 export const ROLES: Record<string, string>;
 export class RaftNode {
@@ -148,6 +148,7 @@ export class ClusterSimulator {
   close(): void;
 }
 
+
 export class ClusterMetrics {
   recordProposal(ok: boolean, elapsedMs: number): void;
   percentile(p: number): number;
@@ -162,7 +163,6 @@ export class ChaosRunner {
 }
 export function runChaosSmoke(ClusterSimClass: typeof ClusterSimulator, nodeCount?: number, rounds?: number, seed?: number): Promise<{ rounds: number; committed: number; events: number; safetyOk: boolean }>;
 
-
 export class LiveTcpCluster {
   constructor(nodeCount?: number, opts?: Record<string, unknown>);
   start(): Promise<Record<string, { host: string; port: number }>>;
@@ -173,3 +173,41 @@ export class LiveTcpCluster {
   close(): Promise<void>;
 }
 export function verifyTcpClusterQuorum(nodeCount?: number): Promise<{ ok: boolean; leaderId?: string; term?: number; nodes?: Array<Record<string, unknown>>; error?: string }>;
+
+export class LeaderLease {
+  constructor(opts?: { leaseDurationTicks?: number; clockSkewTolerance?: number });
+  renew(currentTick: number, currentTerm: number, ackedPeers: number, quorumCount: number): boolean;
+  isValid(currentTick: number, currentTerm: number): boolean;
+  invalidate(): void;
+}
+export function remainingLeaseTicks(lease: LeaderLease, currentTick: number, currentTerm: number): number;
+export function createAdaptiveLease(electionTimeoutTicks: number): LeaderLease;
+
+export function inspectWalDirectory(dirPath: string): Record<string, unknown>;
+export function detectWalAnomalies(entries?: Array<Record<string, unknown>>): Array<Record<string, unknown>>;
+export function formatWalReport(summary: Record<string, unknown>, anomalies?: Array<Record<string, unknown>>): string;
+
+export class CompactionPolicy {
+  constructor(opts?: { maxPendingEntries?: number; maxWalBytes?: number; minRetainEntries?: number });
+  shouldCompact(node: RaftNode): boolean;
+  targetCompactIndex(node: RaftNode): number;
+}
+export function runCompactionPass(node: RaftNode, policy: CompactionPolicy): { compacted: boolean; targetIndex: number };
+export function summarizeLogRetention(logStore: LogStore): Record<string, unknown>;
+
+export class ClusterHealthMonitor {
+  constructor(opts?: { maxReplicationLag?: number; maxElectionsPerWindow?: number });
+  inspect(sim: ClusterSimulator): Record<string, unknown>;
+}
+export function assertClusterQuorumHealthy(sim: ClusterSimulator): Record<string, unknown>;
+
+export function parseCliArgs(argv?: string[]): { command: string; rest: string[]; flags: Record<string, string | boolean> };
+export function parseIntFlag(flags: Record<string, string | boolean>, name: string, fallback: number, minVal?: number, maxVal?: number): number;
+export function hasFlag(flags: Record<string, string | boolean>, name: string): boolean;
+export function formatClusterTable(rows: Array<Record<string, unknown>>): string;
+export function formatMetricsLine(summary: Record<string, unknown>): string;
+export function formatScenarioBanner(title: string): string;
+export function formatHelpText(): string;
+export function runVerifyCommand(dirPath: string): Promise<{ ok: boolean; output: string }>;
+export function runBenchCommand(flags?: Record<string, string | boolean>): Promise<{ ok: boolean; output: string }>;
+export function runCli(argv?: string[]): Promise<{ ok: boolean; output: string }>;
