@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { WriteAheadLog } from '../src/storage/wal.js';
 import { KIND_COMMAND } from '../src/storage/codec.js';
+import { computeThroughput } from '../src/cluster/metrics.js';
 import { parseCliArgs } from '../src/cli/args.js';
 import { runCli } from '../src/cli/commands.js';
 import { runAllScenarios } from '../demo.mjs';
@@ -38,4 +39,15 @@ test('parseCliArgs and CLI subcommands run end-to-end cleanly', async () => {
 
   const demoOut = await runAllScenarios();
   assert.match(demoOut, /Leader elected|Election & Quorum/);
+});
+
+
+test('CLI supports --json demo output and accurate throughput calculation', async () => {
+  assert.equal(computeThroughput(100, 500), 200);
+  const jsonDemo = await runCli(['demo', '--nodes=3', '--json']);
+  assert.equal(jsonDemo.ok, true);
+  const parsed = JSON.parse(jsonDemo.output);
+  assert.equal(parsed.nodes.length, 3);
+  assert.equal(parsed.logMatching, true);
+  assert.equal(parsed.stateMachineSafety, true);
 });

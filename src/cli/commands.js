@@ -3,8 +3,8 @@ import { WriteAheadLog } from '../storage/wal.js';
 import { SnapshotStore } from '../storage/snapshot.js';
 import { ClusterSimulator } from '../cluster/simulator.js';
 import { ClusterMetrics, computeThroughput } from '../cluster/metrics.js';
-import { parseCliArgs, parseIntFlag } from './args.js';
-import { formatClusterTable, formatMetricsLine } from './format.js';
+import { parseCliArgs, parseIntFlag, hasFlag } from './args.js';
+import { formatClusterTable, formatMetricsLine, formatScenarioBanner } from './format.js';
 
 
 export function formatHelpText() {
@@ -99,11 +99,19 @@ export async function runCli(argv = []) {
     sim.step(8);
     const safety = sim.checkLogMatching();
     const smSafety = sim.checkStateMachineSafety();
+    const rows = sim.snapshotStatus();
+    if (hasFlag(flags, 'json')) {
+      return {
+        ok: safety.ok && smSafety.ok && Boolean(nextLeader),
+        output: JSON.stringify({ crashedLeader: deadId, newLeader: nextLeader ? nextLeader.id : null, nodes: rows, logMatching: safety.ok, stateMachineSafety: smSafety.ok }, null, 2)
+      };
+    }
     return {
       ok: safety.ok && smSafety.ok && Boolean(nextLeader),
       output: [
+        formatScenarioBanner('RaftLog Leader Failover & Consensus Demo'),
         `Initial leader: ${deadId} -> crashed -> failover leader: ${nextLeader ? nextLeader.id : 'none'}`,
-        formatClusterTable(sim.snapshotStatus()),
+        formatClusterTable(rows),
         `Safety invariants: logMatching=${safety.ok}, stateMachine=${smSafety.ok}`
       ].join('\n')
     };
